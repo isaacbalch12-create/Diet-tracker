@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { ChevronDown, Smartphone, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { timeAgo } from "@/components/kit";
@@ -121,7 +122,7 @@ function ConnectionItem({ conn }: { conn: ConnectionJ }) {
   };
 
   const deleteData = async () => {
-    if (!window.confirm(`Delete every value “${conn.name}” synced? This can't be undone.`)) return;
+    if (!await confirmAction(`Delete every value “${conn.name}” synced? This can't be undone.`)) return;
     setDeletingData(true);
     try {
       const res = await api.del<{ deleted: number }>(`/api/vitals/sources?source=${encodeURIComponent(`conn:${conn.id}`)}`);

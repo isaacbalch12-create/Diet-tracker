@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { ArrowLeft, Copy, Pencil, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -124,7 +125,7 @@ export function MealDetailView({ id }: { id: string }) {
     });
   const remove = () =>
     act(async () => {
-      if (!window.confirm(`Delete “${meal.title}”? This can't be undone.`)) return;
+      if (!await confirmAction(`Delete “${meal.title}”? This can't be undone.`)) return;
       await api.del(`/api/meals/${meal.id}`);
       await invalidate();
       toast.success("Meal deleted");

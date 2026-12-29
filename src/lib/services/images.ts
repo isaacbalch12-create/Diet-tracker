@@ -58,6 +58,26 @@ export function imageDimensions(buf: Uint8Array, type: ImageType): { width: numb
   return null;
 }
 
+/**
+ * A third place to keep photos: the Claude artifact stores them as artifact
+ * assets (storage "artifact", storage_key = the asset id).
+ */
+export interface ImageStore {
+  put(bytes: Uint8Array, contentType: ImageType): Promise<string>;
+  get(key: string): Promise<Uint8Array>;
+  url(key: string): string;
+}
+let imageStore: ImageStore | null = null;
+export function setImageStore(store: ImageStore | null) {
+  imageStore = store;
+}
+
+/** Where the browser loads a stored photo from. */
+export function imageUrl(img: Pick<MealImage, "id" | "storage" | "storageKey">): string {
+  if (img.storage === "artifact" && imageStore && img.storageKey) return imageStore.url(img.storageKey);
+  return `/api/images/${img.id}`;
+}
+
 async function s3Client() {
   const { AwsClient } = await import("aws4fetch");
   const cfg = env.s3;
@@ -81,6 +101,14 @@ export async function saveImage(db: DbOrTx, bytes: Uint8Array): Promise<MealImag
   }
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const dims = imageDimensions(bytes, type);
+  if (imageStore) {
+    const key = await imageStore.put(bytes, type);
+    const [row] = await db
+      .insert(mealImages)
+      .values({ contentType: type, byteSize: bytes.byteLength, width: dims?.width, height: dims?.height, sha256, storage: "artifact", storageKey: key })
+      .returning();
+    return row;
+  }
   const buffer = Buffer.from(bytes);
   if (env.imageStorage === "s3") {
     const { client, url } = await s3Client();
@@ -106,6 +134,10 @@ export async function getImage(db: DbOrTx, id: string): Promise<{ meta: MealImag
   if (row.storage === "db") {
     if (!row.data) throw notFound("Image data");
     return { meta: row, bytes: row.data };
+  }
+  if (row.storage === "artifact") {
+    if (!imageStore || !row.storageKey) throw notFound("Image data");
+    return { meta: row, bytes: Buffer.from(await imageStore.get(row.storageKey)) };
   }
   const { client, url } = await s3Client();
   const res = await client.fetch(url(row.storageKey!));

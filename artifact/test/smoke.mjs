@@ -1,0 +1,20 @@
+// Open the built artifact with the fake runtime, report console errors and take a screenshot.
+import { chromium } from "playwright";
+const url = process.argv[2] ?? "http://localhost:4400/";
+const shot = process.argv[3] ?? "/tmp/shot.png";
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+const errors = [];
+page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+page.on("pageerror", (e) => errors.push(String(e)));
+await page.addInitScript({ path: new URL("./fake-claude.js", import.meta.url).pathname });
+const t0 = Date.now();
+await page.goto(url);
+await page.waitForSelector("text=Welcome to Momentum, text=Today", { timeout: 60000 }).catch(() => {});
+await page.waitForTimeout(1500);
+console.log("ready after", Date.now() - t0, "ms");
+console.log("title:", await page.title());
+console.log("h1:", await page.locator("h1").first().textContent().catch(() => null));
+await page.screenshot({ path: shot });
+console.log("errors:", errors.slice(0, 10));
+await browser.close();

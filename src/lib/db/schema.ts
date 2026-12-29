@@ -284,7 +284,8 @@ export const mealImages = pgTable(
     width: integer("width"),
     height: integer("height"),
     sha256: text("sha256").notNull(),
-    storage: text("storage").$type<"db" | "s3">().notNull(),
+    /** "artifact": stored as a Claude artifact asset (storage_key is the asset id). */
+    storage: text("storage").$type<"db" | "s3" | "artifact">().notNull(),
     storageKey: text("storage_key"),
     data: bytea("data"),
     createdAt: createdAt(),

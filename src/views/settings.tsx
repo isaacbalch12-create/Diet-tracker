@@ -1,5 +1,8 @@
 "use client";
 
+import { platform } from "@/lib/client/platform";
+import { confirmAction } from "@/components/confirm";
+import { downloadSaver } from "@/lib/client/download";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCircle2, Copy, Database, Download, Dumbbell, Footprints, Monitor, Moon, Plug, Sun, Upload, X, XCircle } from "lucide-react";
 import Link from "next/link";
@@ -470,8 +473,8 @@ function DataSection() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [restoring, setRestoring] = useState(false);
   const restore = async (file: File) => {
-    const typed = window.prompt("Restoring replaces ALL current records in the areas the backup contains (a full backup covers everything: meals, weights, workouts, runs, health data, routines, journal, goals, settings). Type REPLACE to continue.");
-    if (typed !== "REPLACE") return;
+    const ok = await confirmAction("Restoring replaces ALL current records in the areas the backup contains (a full backup covers everything: meals, weights, workouts, runs, health data, routines, journal, goals, settings).", { confirmLabel: "Restore", danger: true, requireText: "REPLACE" });
+    if (!ok) return;
     setRestoring(true);
     try {
       const text = await file.text();
@@ -501,7 +504,18 @@ function DataSection() {
       <CardTitle sub="Your data stays in your own database. Exports include every record with full precision.">Export &amp; backup</CardTitle>
       <div className="flex flex-wrap gap-2">
         {links.map(([label, href]) => (
-          <a key={href} href={href} className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm text-fg hover:bg-surface-2" download>
+          <a
+            key={href}
+            href={href}
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm text-fg hover:bg-surface-2"
+            download
+            onClick={(e) => {
+              const save = downloadSaver();
+              if (!save) return;
+              e.preventDefault();
+              save(href).catch((err) => toast.error(err));
+            }}
+          >
             <Download className="size-4" /> {label}
           </a>
         ))}
@@ -629,13 +643,17 @@ function StatusSection({ data }: { data: SettingsResponse }) {
               Configured · model <code>{st.aiModel}</code>
             </>
           ) : (
-            <>
-              Not configured. In-app text/photo analysis and the assistant need ANTHROPIC_API_KEY (paid API usage). To use your Claude plan instead, add the{" "}
-              <a href="#claude-connector" className="text-accent">
-                Claude app connector
-              </a>
-              .
-            </>
+            platform.artifact ? (
+              <>Not available in this view. Open Momentum in Claude and choose Allow when it asks to use Claude.</>
+            ) : (
+              <>
+                Not configured. In-app text/photo analysis and the assistant need ANTHROPIC_API_KEY (paid API usage). To use your Claude plan instead, add the{" "}
+                <a href="#claude-connector" className="text-accent">
+                  Claude app connector
+                </a>
+                .
+              </>
+            )
           )}
         </StatusRow>
         <StatusRow ok={st.usdaFoods > 1000 ? true : "warn"} label="Food database">
@@ -648,15 +666,31 @@ function StatusSection({ data }: { data: SettingsResponse }) {
             </div>
           )}
         </StatusRow>
-        <StatusRow ok={st.authMode === "password" ? true : "warn"} label="Sign-in">
-          {st.authMode === "password" ? "Password protected." : "Open (local development mode). Set APP_PASSWORD and SESSION_SECRET before deploying."}
-        </StatusRow>
-        <StatusRow ok label="Phone health data">
-          Steps and sleep arrive from your phone through a token-protected sync endpoint. <Link href="/health/connect" className="text-accent">Manage connections</Link>
-        </StatusRow>
-        <StatusRow ok label="Storage">
-          {st.database === "postgres" ? "PostgreSQL" : "Embedded PostgreSQL (PGlite) on this machine"} · photos in {st.imageStorage === "s3" ? "S3-compatible storage" : "the database"}
-        </StatusRow>
+        {platform.artifact ? (
+          <>
+            <StatusRow ok label="Access">
+              Hosted by Claude. Only you can open it unless you share it from Claude.
+            </StatusRow>
+            <StatusRow ok label="Phone health data">
+              Import exported files, or enter values by hand. <Link href="/health/connect" className="text-accent">Import a file</Link>
+            </StatusRow>
+            <StatusRow ok label="Storage">
+              Saved in this artifact&apos;s private storage in your Claude account · photos as artifact files
+            </StatusRow>
+          </>
+        ) : (
+          <>
+            <StatusRow ok={st.authMode === "password" ? true : "warn"} label="Sign-in">
+              {st.authMode === "password" ? "Password protected." : "Open (local development mode). Set APP_PASSWORD and SESSION_SECRET before deploying."}
+            </StatusRow>
+            <StatusRow ok label="Phone health data">
+              Steps and sleep arrive from your phone through a token-protected sync endpoint. <Link href="/health/connect" className="text-accent">Manage connections</Link>
+            </StatusRow>
+            <StatusRow ok label="Storage">
+              {st.database === "postgres" ? "PostgreSQL" : "Embedded PostgreSQL (PGlite) on this machine"} · photos in {st.imageStorage === "s3" ? "S3-compatible storage" : "the database"}
+            </StatusRow>
+          </>
+        )}
       </ul>
       {data.settings.isDemo && (
         <p className="mt-2">
@@ -686,9 +720,9 @@ export function SettingsView() {
       <TrainingSection data={data} key={`t${data.settings.updatedAt}`} />
       <CategoriesSection data={data} />
       <RunTypesSection data={data} />
-      <RemindersSection data={data} />
+      {!platform.artifact && <RemindersSection data={data} />}
       <AppearanceSection />
-      <ConnectorSection />
+      {!platform.artifact && <ConnectorSection />}
       <LiftlogImportSection />
       <DataSection />
       <StatusSection data={data} />

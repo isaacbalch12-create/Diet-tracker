@@ -75,7 +75,14 @@ const resultSchema = z.object({
   source_url: z.string().max(2000).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
 });
-const replySchema = z.object({ results: z.array(resultSchema).max(20) });
+export const replySchema = z.object({ results: z.array(resultSchema).max(20) });
+
+/** Another way to run the lookup (the Claude artifact searches on the viewer's own account). */
+export type RestaurantLookupRunner = (queries: RestaurantQuery[]) => Promise<{ facts: RestaurantFact[]; usage: Record<string, number> }>;
+let lookupRunner: RestaurantLookupRunner | null = null;
+export function setRestaurantLookupRunner(runner: RestaurantLookupRunner | null) {
+  lookupRunner = runner;
+}
 
 const MAX_REQUESTS = 4;
 
@@ -110,7 +117,7 @@ function collectSources(content: Anthropic.Beta.BetaContentBlock[], into: Map<st
   }
 }
 
-function extractJson(text: string): unknown {
+export function extractJson(text: string): unknown {
   const cleaned = text.replace(/```(?:json)?/gi, "");
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
@@ -122,7 +129,7 @@ function extractJson(text: string): unknown {
   }
 }
 
-const notFound = (query: RestaurantQuery, notes: string): RestaurantFact => ({
+export const notFound = (query: RestaurantQuery, notes: string): RestaurantFact => ({
   query,
   found: false,
   restaurant: query.restaurant,
@@ -180,6 +187,7 @@ export function verifyResult(query: RestaurantQuery, r: z.infer<typeof resultSch
  * AI service itself fails; items without trustworthy numbers come back as not found.
  */
 export async function lookupRestaurantNutrition(queries: RestaurantQuery[], client: AnthropicLike = getAnthropic()): Promise<{ facts: RestaurantFact[]; usage: Record<string, number> }> {
+  if (lookupRunner) return lookupRunner(queries);
   const usage: Record<string, number> = { input_tokens: 0, output_tokens: 0, web_search_requests: 0 };
   if (!queries.length) return { facts: [], usage };
   const list = queries.map((q, i) => `${i}. ${q.restaurant} — ${q.item}`).join("\n");

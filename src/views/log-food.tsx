@@ -1,5 +1,7 @@
 "use client";
 
+import { platform } from "@/lib/client/platform";
+import { confirmAction } from "@/components/confirm";
 import { Camera, Clock, Database, ImagePlus, Loader2, MessageSquareText, RotateCcw, Sparkles, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -186,7 +188,7 @@ function SavedAndRecent({ eatenAt, category, onLogged }: { eatenAt: () => string
     }
   };
   const removeSaved = async (id: string) => {
-    if (!window.confirm("Remove this saved meal? Meals already logged are not affected.")) return;
+    if (!await confirmAction("Remove this saved meal? Meals already logged are not affected.")) return;
     try {
       await api.del(`/api/saved-meals/${id}`);
       await saved.refetch();
@@ -511,7 +513,7 @@ function LogFood({ settings, today, aiConfigured, foodsLoaded, initialDate, init
           {timeFields}
           {(mode === "describe" || mode === "photo") && !aiConfigured && (
             <div role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-text">
-              AI analysis isn&apos;t configured on this server (missing ANTHROPIC_API_KEY). Use <button className="underline" onClick={() => setMode("search")}>Search</button> to log from the food database instead.
+              {platform.artifact ? "Claude isn't available in this view (open Momentum in Claude and allow it to use Claude)." : "AI analysis isn't configured on this server (missing ANTHROPIC_API_KEY)."} Use <button className="underline" onClick={() => setMode("search")}>Search</button> to log from the food database instead.
             </div>
           )}
           {mode === "describe" && (

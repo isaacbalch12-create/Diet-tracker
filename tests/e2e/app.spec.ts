@@ -70,6 +70,7 @@ test("weight: log, conflict → replace, edit and delete", async ({ page }) => {
   await expect(page.getByRole("row").filter({ hasText: "199.6 lb" })).toBeVisible();
 
   await page.getByRole("row").filter({ hasText: "199.6 lb" }).getByRole("button", { name: /Delete morning weight/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText("No weigh-ins yet")).toBeVisible();
 
   // Leave a morning + night pair for later tests.
@@ -139,6 +140,7 @@ test("food: search → review → edit → save; edits, copies and deletes updat
   await expect(page.getByText("2 meals logged")).toBeVisible();
   await expect(page.getByText("980 kcal remaining")).toBeVisible();
   await page.getByRole("button", { name: "Delete “Oat breakfast”" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText("1 meal logged")).toBeVisible();
   await expect(page.getByText("1,490 kcal remaining")).toBeVisible();
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, Library, Pencil, Plus, Search, Star, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -65,7 +66,7 @@ export function ExerciseLibraryView() {
   };
 
   const remove = async (e: ExerciseListItemJ) => {
-    if (!window.confirm(`Delete “${e.name}”? If it has logged sets or is used in a template it will be archived instead, keeping its history.`)) return;
+    if (!await confirmAction(`Delete “${e.name}”? If it has logged sets or is used in a template it will be archived instead, keeping its history.`)) return;
     try {
       const res = await api.del<{ result: "deleted" | "archived" }>(`/api/exercises/${encodeURIComponent(e.id)}`);
       void invalidate();

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, MessageSquarePlus, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -141,7 +142,7 @@ export function AssistantView() {
   };
 
   const remove = async () => {
-    if (!conversationId || !window.confirm("Delete this conversation? Your food and weight records are not affected.")) return;
+    if (!conversationId || !await confirmAction("Delete this conversation? Your food and weight records are not affected.")) return;
     await api.del(`/api/assistant/conversations/${conversationId}`).catch(() => undefined);
     await qc.invalidateQueries({ queryKey: ["conversations"] });
     open(null);

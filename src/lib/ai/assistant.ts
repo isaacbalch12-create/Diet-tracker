@@ -44,6 +44,13 @@ export type AssistantEvent =
   | { type: "error"; message: string };
 
 const MAX_TURNS = 8;
+
+/** Another way to run the assistant (the Claude artifact uses the viewer's own Claude account). */
+export type AssistantRunner = (db: Db, input: { conversationId?: string | null; message: string }, s: Settings, today: LocalDate, emit: (e: AssistantEvent) => void) => Promise<void>;
+let assistantRunner: AssistantRunner | null = null;
+export function setAssistantRunner(runner: AssistantRunner | null) {
+  assistantRunner = runner;
+}
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function contextLine(today: LocalDate, s: Settings): string {
@@ -96,6 +103,7 @@ export async function runAssistant(
   emit: (e: AssistantEvent) => void,
   client?: AnthropicLike,
 ): Promise<void> {
+  if (assistantRunner) return assistantRunner(db, input, s, today, emit);
   const anthropic = client ?? getAnthropic();
   let conversationId = input.conversationId ?? null;
   if (conversationId) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { BedDouble, Footprints, HeartPulse, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
@@ -55,7 +56,7 @@ export function useDeleteRunEntry() {
   const invalidate = useInvalidateData();
   return async (e: RunEntryJ) => {
     const what = e.kind === "run" ? `the run on ${formatLocalDate(e.localDate)}` : `the ${kindLabel(e)} marker on ${formatLocalDate(e.localDate)}`;
-    if (!window.confirm(`Delete ${what}?`)) return;
+    if (!await confirmAction(`Delete ${what}?`)) return;
     try {
       await api.del(`/api/runs/${e.id}`);
       await invalidate();

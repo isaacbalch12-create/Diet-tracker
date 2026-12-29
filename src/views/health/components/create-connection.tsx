@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
@@ -100,8 +101,8 @@ export function TokenReveal({ created, endpoint, onDismiss }: { created: Created
         <Button
           variant="secondary"
           size="lg"
-          onClick={() => {
-            if (window.confirm("Hide the token? It can't be shown again.")) onDismiss();
+          onClick={async () => {
+            if (await confirmAction("Hide the token? It can't be shown again.", { confirmLabel: "Hide token" })) onDismiss();
           }}
         >
           I&apos;ve saved it

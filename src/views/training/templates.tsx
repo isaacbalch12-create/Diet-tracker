@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { ArrowDown, ArrowUp, ClipboardList, Copy, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/kit";
@@ -55,7 +56,7 @@ export function TemplatesView() {
   };
 
   const remove = async (t: WorkoutTemplateJ) => {
-    if (!window.confirm(`Delete the template “${t.name}”? Workouts already logged from it are kept.`)) return;
+    if (!await confirmAction(`Delete the template “${t.name}”? Workouts already logged from it are kept.`)) return;
     try {
       await api.del(`/api/workout-templates/${encodeURIComponent(t.id)}`);
       void invalidate();

@@ -14,6 +14,11 @@ export function aiConfigured(): boolean {
   return !!env.anthropicApiKey;
 }
 
+/** What the settings page shows as the AI behind analysis and the assistant. */
+export function aiModelLabel(): string {
+  return env.anthropicModel;
+}
+
 export function getAnthropic(): Anthropic {
   if (!env.anthropicApiKey) {
     throw new AppError(503, "ai_not_configured", "In-app AI analysis needs an ANTHROPIC_API_KEY on the server. You can log foods by searching the database or entering them manually — or log meals by chatting with Claude through the Momentum connector (Settings → Claude app connector).");

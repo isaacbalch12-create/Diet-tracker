@@ -348,7 +348,7 @@ export async function restoreBackup(db: Db, raw: unknown): Promise<{ meals: numb
     }
     if (b.savedMeals?.length) await tx.insert(savedMeals).values(b.savedMeals.map((r) => reviveDates(r, [...ts, "lastUsedAt"])));
     if (b.mealAnalyses?.length) await tx.insert(mealAnalyses).values(b.mealAnalyses.map((r) => reviveDates(r, ts)));
-    const imgs = (b.images ?? []).filter((i) => i.storage === "s3" || i.data);
+    const imgs = (b.images ?? []).filter((i) => i.storage === "s3" || i.storage === "artifact" || i.data);
     if (imgs.length) {
       await tx.insert(mealImages).values(imgs.map((i) => ({ ...reviveDates(i, ["createdAt"]), data: i.data ? Buffer.from(i.data, "base64") : null })));
     }

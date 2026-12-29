@@ -1,3 +1,4 @@
+import { imageUrl } from "./images";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, min } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "../db";
@@ -73,7 +74,7 @@ async function hydrate(db: DbOrTx, rows: Meal[]): Promise<MealView[]> {
   const ids = rows.map((m) => m.id);
   const [items, images] = await Promise.all([
     db.select().from(mealItems).where(inArray(mealItems.mealId, ids)).orderBy(asc(mealItems.position)),
-    db.select({ id: mealImages.id, mealId: mealImages.mealId }).from(mealImages).where(inArray(mealImages.mealId, ids)).orderBy(asc(mealImages.createdAt)),
+    db.select({ id: mealImages.id, mealId: mealImages.mealId, storage: mealImages.storage, storageKey: mealImages.storageKey }).from(mealImages).where(inArray(mealImages.mealId, ids)).orderBy(asc(mealImages.createdAt)),
   ]);
   return rows.map((m) => {
     const its = items.filter((i) => i.mealId === m.id);
@@ -81,7 +82,7 @@ async function hydrate(db: DbOrTx, rows: Meal[]): Promise<MealView[]> {
       ...m,
       items: its.map((i) => ({ ...i, grams: itemGrams(i), nutrients: itemNutrients(toCalc(i)) })),
       totals: totalsView(mealTotalsRaw(its)),
-      images: images.filter((im) => im.mealId === m.id).map((im) => ({ id: im.id, url: `/api/images/${im.id}` })),
+      images: images.filter((im) => im.mealId === m.id).map((im) => ({ id: im.id, url: imageUrl(im) })),
     };
   });
 }

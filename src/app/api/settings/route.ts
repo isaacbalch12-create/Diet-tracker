@@ -1,3 +1,4 @@
+import { aiConfigured, aiModelLabel } from "@/lib/ai/client";
 import { readJson, route } from "@/lib/api";
 import { authMode, env } from "@/lib/env";
 import { countFoods } from "@/lib/foods/repo";
@@ -14,8 +15,8 @@ export const GET = route(async (_req, { db, settings, today }) => {
     goalTargets: goalTargets(current ? toGoalVersion(current) : null),
     goalHistory: history.map(toGoalVersion),
     status: {
-      aiConfigured: !!env.anthropicApiKey,
-      aiModel: env.anthropicModel,
+      aiConfigured: aiConfigured(),
+      aiModel: aiModelLabel(),
       usdaFoods,
       customFoods,
       fdcApiKeyIsDemo: env.fdcApiKeyIsDemo,

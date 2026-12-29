@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ClipboardList, CloudCheck, CloudOff, Copy, Dumbbell, Flag, Loader2, PartyPopper, Plus, Repeat, RotateCcw, Trash2, Trophy } from "lucide-react";
 import Link from "next/link";
@@ -393,7 +394,7 @@ function Editor({ id, initial, settings, today }: { id: string; initial: Workout
       status === "in_progress"
         ? "Discard this workout? Everything logged in it will be deleted."
         : "Delete this workout? Its sets are removed from your history and records are recalculated. This can't be undone.";
-    if (!window.confirm(msg)) return;
+    if (!await confirmAction(msg)) return;
     setBusy("delete");
     try {
       await autosave.cancel();

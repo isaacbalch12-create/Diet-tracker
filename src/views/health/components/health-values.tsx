@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { PenLine, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { timeAgo } from "@/components/kit";
@@ -22,7 +23,7 @@ export function ValuesLog({ vitals, onAdd }: { vitals: VitalsJ; onAdd: () => voi
   const k = keys.includes(picked) ? picked : keys[0];
 
   const remove = async (d: ValueDay) => {
-    if (!window.confirm(`Delete the manually entered ${METRIC_LABEL[k].toLowerCase()} for ${formatLocalDate(d.date)}?`)) return;
+    if (!await confirmAction(`Delete the manually entered ${METRIC_LABEL[k].toLowerCase()} for ${formatLocalDate(d.date)}?`)) return;
     setDeleting(d.id);
     try {
       await api.del(`/api/vitals/${d.id}`);

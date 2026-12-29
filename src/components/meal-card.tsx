@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { Camera, ChevronRight, Copy, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -31,7 +32,7 @@ export function MealCard({ meal, showActions = true }: { meal: MealJ; showAction
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete “${meal.title}”? This removes it from your totals and history.`)) return;
+    if (!await confirmAction(`Delete “${meal.title}”? This removes it from your totals and history.`)) return;
     setBusy(true);
     try {
       await api.del(`/api/meals/${meal.id}`);

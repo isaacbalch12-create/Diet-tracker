@@ -114,6 +114,17 @@ export interface IngestResult {
  * ignored; each (day, metric, source) is upserted, so repeated syncs replace
  * rather than duplicate.
  */
+/** The connection that health files uploaded in the app are recorded under (created on first use). */
+export async function fileImportConnection(db: DbOrTx): Promise<HealthConnection> {
+  const rows = await db.select().from(healthConnections).where(eq(healthConnections.name, FILE_IMPORT_NAME));
+  const live = rows.find((r) => !r.revokedAt);
+  if (live) return live;
+  const { connection } = await createConnection(db, { name: FILE_IMPORT_NAME, platform: "other", scopes: [...HEALTH_METRIC_KEYS] as HealthMetric[] });
+  const [row] = await db.select().from(healthConnections).where(eq(healthConnections.id, connection.id));
+  return row;
+}
+export const FILE_IMPORT_NAME = "File import";
+
 export async function ingestHealth(db: DbOrTx, conn: HealthConnection, body: unknown, s: Settings, today: LocalDate): Promise<IngestResult> {
   const parsed = parseHealthPayload(body, s.timezone);
   const ignored = [...parsed.ignored];

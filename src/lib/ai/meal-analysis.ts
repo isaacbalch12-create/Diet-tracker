@@ -195,6 +195,16 @@ export interface AnalyzeResult {
   usage: Record<string, number>;
 }
 
+/**
+ * Another way to run the model (the Claude artifact uses the viewer's own
+ * Claude account instead of the API). It must return the same validated output.
+ */
+export type MealModelRunner = (db: DbOrTx, input: AnalyzeInput) => Promise<{ output: AiOutput; cands: Candidates; usage: Record<string, number> }>;
+let mealModelRunner: MealModelRunner | null = null;
+export function setMealModelRunner(runner: MealModelRunner | null) {
+  mealModelRunner = runner;
+}
+
 /** Candidate registry: the model may only cite refs the tools actually returned. */
 export class Candidates {
   private byRef = new Map<string, FoodSearchResult>();
@@ -233,7 +243,7 @@ function r1(v: number | null | undefined) {
   return v == null ? null : Math.round(v * 10) / 10;
 }
 
-async function runSearchTool(db: DbOrTx, input: unknown, cands: Candidates): Promise<string> {
+export async function runSearchTool(db: DbOrTx, input: unknown, cands: Candidates): Promise<string> {
   const parsed = z.object({ queries: z.array(z.string().min(1).max(200)).min(1).max(12) }).safeParse(input);
   if (!parsed.success) return JSON.stringify({ error: "queries must be a non-empty array of strings" });
   const out: Record<string, unknown> = {};
@@ -262,7 +272,7 @@ function hostOf(url: string | null): string | null {
   }
 }
 
-async function runRestaurantTool(input: unknown, cands: Candidates, client: AnthropicLike, usage: Record<string, number>): Promise<string> {
+export async function runRestaurantTool(input: unknown, cands: Candidates, client: AnthropicLike, usage: Record<string, number>): Promise<string> {
   const parsed = z.object({ items: z.array(z.object({ restaurant: z.string().min(1).max(200), item: z.string().min(1).max(300) })).min(1).max(10) }).safeParse(input);
   if (!parsed.success) return JSON.stringify({ error: "items must be a non-empty array of {restaurant, item}" });
   let facts: RestaurantFact[];
@@ -293,7 +303,7 @@ async function runRestaurantTool(input: unknown, cands: Candidates, client: Anth
   );
 }
 
-function buildUserContent(input: AnalyzeInput): BetaContentBlockParam[] {
+export function buildUserContent(input: AnalyzeInput): BetaContentBlockParam[] {
   const content: BetaContentBlockParam[] = [];
   for (const img of input.images ?? []) {
     content.push({ type: "image", source: { type: "base64", media_type: img.contentType, data: img.base64 } });
@@ -515,7 +525,7 @@ export function resolveItems(items: AiItem[], cands: Candidates, foodsById: Map<
 
 export async function analyzeMeal(db: DbOrTx, input: AnalyzeInput, client?: AnthropicLike): Promise<AnalyzeResult> {
   if (!input.text?.trim() && !input.images?.length) throw new AppError(400, "empty_input", "Describe the meal or add a photo.");
-  const { output, cands, usage } = await runMealModel(db, input, client);
+  const { output, cands, usage } = mealModelRunner ? await mealModelRunner(db, input) : await runMealModel(db, input, client);
   const ids = output.items.map((i) => cands.get(i.food_ref)?.id).filter((x): x is string => !!x);
   const foodsById = await getFoodsByIds(db, ids);
   const items = resolveItems(output.items, cands, foodsById);

@@ -49,3 +49,7 @@ next-env.d.ts
 
 # netlify
 .netlify
+
+# Claude artifact build (regenerate with npm run artifact:build)
+artifact/dist/
+artifact/public/base-db.tar.gz

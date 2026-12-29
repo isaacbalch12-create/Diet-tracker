@@ -180,6 +180,48 @@ The app uses adaptive thinking with `effort: medium`, prompt caching, and the
 server-side refusal fallback. Each meal analysis is typically a few model
 calls (search → final answer); photo analysis costs more input tokens.
 
+## Claude artifact version (hosted by Claude, no server)
+
+`artifact/` builds the same app as a Claude artifact: a page hosted at a
+claude.ai link that needs no server, database or API key. It uses the same
+pages, components and API route handlers. The differences:
+
+- **Database:** the app's API runs inside the page, against an embedded
+  PostgreSQL (PGlite). The page starts from `base-db.tar.gz`, which has every
+  migration applied and the ~13,000 USDA foods. USDA ids are derived from the
+  FDC id, so rebuilding the file never breaks saved food links.
+- **Where records live:** in the artifact's own database (Claude's `db`
+  capability), under the person's private `data/users/<id>/` subtree. Each
+  table's rows are spread over small documents by a hash of the row id. A
+  change rewrites only the documents it touched, and another device's changes
+  are reloaded automatically.
+- **Photos** are artifact assets (`storage: "artifact"`).
+- **Exports** go through Claude's download prompt.
+- **Claude** runs on the viewer's own Claude account (the `sample`
+  capability), not an API key. Meal analysis uses the same prompt, the
+  `search_foods` tool and photos. Restaurant lookups use Claude's web search,
+  and numbers are used only when the cited page is among the search's sources.
+  The assistant uses the same data tools and confirmation-gated actions.
+- **Left out**, because they need a server: sign-in (Claude decides who can
+  open the page), the Claude connector, phone token sync and browser
+  reminders. Health data can be imported from a file instead (Health Auto
+  Export JSON or this app's own format).
+
+Build commands:
+
+```bash
+npm run artifact:db       # once, or after a migration: builds artifact/public/base-db.tar.gz (downloads USDA data)
+npm run artifact:build    # artifact/dist: publish every file in it as the artifact's files
+npm run artifact:preview  # local preview (open with artifact/test/fake-claude.js injected to stand in for Claude)
+```
+
+After publishing, the artifact declares these capabilities:
+`{db: {}, user: {}, sample: {images: true, webSearch: true}, assets: {}, downloads: true, ui: {claims: "all"}}`.
+
+To move data in, use *Settings → Export & backup → Full backup* on the old
+site, then *Restore from backup* in the artifact. Photos in a backup with
+photos are moved to artifact assets automatically.
+
 ## Claude app connector (use your Claude plan instead of an API key)
 
 Momentum is also an MCP server, so you can add it to the Claude app as a

@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAction } from "@/components/confirm";
 import { Moon, Pencil, Sun, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AverageChart, FluctuationChart, WeightChart } from "@/components/charts";
@@ -97,7 +98,7 @@ function EntriesTable({ data, settings }: { data: WeightOverviewJ; settings: Set
   const unit = settings.weightUnit;
   const visible = showAll ? data.entries : data.entries.slice(0, 14);
   const remove = async (e: WeightEntryJ) => {
-    if (!window.confirm(`Delete the ${e.period} weight on ${e.localDate}?`)) return;
+    if (!await confirmAction(`Delete the ${e.period} weight on ${e.localDate}?`)) return;
     try {
       await api.del(`/api/weights/${e.id}`);
       await invalidate();

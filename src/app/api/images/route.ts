@@ -1,6 +1,6 @@
 import { route } from "@/lib/api";
 import { AppError, badRequest } from "@/lib/errors";
-import { cleanupOrphanImages, MAX_IMAGES_PER_MEAL, saveImage } from "@/lib/services/images";
+import { cleanupOrphanImages, imageUrl, MAX_IMAGES_PER_MEAL, saveImage } from "@/lib/services/images";
 
 export const POST = route(async (req, { db }) => {
   let form: FormData;
@@ -15,7 +15,7 @@ export const POST = route(async (req, { db }) => {
   const saved = [];
   for (const f of files) {
     const row = await saveImage(db, new Uint8Array(await f.arrayBuffer()));
-    saved.push({ id: row.id, url: `/api/images/${row.id}`, width: row.width, height: row.height, byteSize: row.byteSize });
+    saved.push({ id: row.id, url: imageUrl(row), width: row.width, height: row.height, byteSize: row.byteSize });
   }
   // Opportunistic housekeeping of abandoned uploads.
   cleanupOrphanImages(db).catch(() => undefined);
