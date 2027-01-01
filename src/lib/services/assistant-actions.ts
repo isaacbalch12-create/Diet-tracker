@@ -48,11 +48,11 @@ export async function resolveAction(db: Db, id: string, decision: "confirm" | "d
         break;
       }
       case "delete_meal":
-        await deleteMeal(db, z.object({ mealId: z.uuid() }).parse(p).mealId);
+        await deleteMeal(db, z.object({ mealId: z.guid() }).parse(p).mealId);
         result = { deleted: true };
         break;
       case "delete_weight_entry":
-        await deleteWeight(db, z.object({ weightEntryId: z.uuid() }).parse(p).weightEntryId);
+        await deleteWeight(db, z.object({ weightEntryId: z.guid() }).parse(p).weightEntryId);
         result = { deleted: true };
         break;
       case "open_food_logger": {

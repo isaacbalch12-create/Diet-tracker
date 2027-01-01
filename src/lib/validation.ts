@@ -6,7 +6,9 @@ import { DASHBOARD_SECTIONS, OVERVIEW_TILES } from "./db/schema";
 export const localDateSchema = z.string().refine(isLocalDate, "Expected a date like 2026-10-26");
 export const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected a time like 07:30");
 export const timezoneSchema = z.string().refine(isValidTimeZone, "Unknown time zone");
-export const uuidSchema = z.uuid();
+// Any 8-4-4-4-12 hex id, as Postgres accepts. Not z.uuid(): that only takes RFC uuids, and the
+// artifact's built-in foods have stable hash-made ids (md5 of the USDA id) that aren't.
+export const uuidSchema = z.guid();
 export const isoInstantSchema = z.iso.datetime({ offset: true }).transform((s) => new Date(s));
 
 export const nutrientProfileSchema = z

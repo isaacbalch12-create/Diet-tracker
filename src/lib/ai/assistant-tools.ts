@@ -309,12 +309,12 @@ async function proposeAction(ctx: ToolContext, raw: Record<string, unknown>) {
       break;
     }
     case "delete_meal": {
-      const meal = await getMeal(ctx.db, z.uuid().parse(input.meal_id));
+      const meal = await getMeal(ctx.db, z.guid().parse(input.meal_id));
       payload = { mealId: meal.id, title: meal.title, date: meal.localDate };
       break;
     }
     case "delete_weight_entry": {
-      const id = z.uuid().parse(input.weight_entry_id);
+      const id = z.guid().parse(input.weight_entry_id);
       const all = await listWeights(ctx.db);
       const entry = all.find((x) => x.id === id);
       if (!entry) throw new AppError(404, "not_found", "Weight entry not found");

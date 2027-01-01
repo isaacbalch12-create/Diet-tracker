@@ -289,7 +289,7 @@ export async function logMealTool(ctx: McpContext, raw: unknown) {
   if (input.date != null && !isLocalDate(input.date)) throw new AppError(400, "invalid_input", "date must be YYYY-MM-DD");
 
   const ids = [...new Set(input.items.map((i) => i.food_id).filter((x): x is string => !!x))];
-  const foods = ids.length ? await getFoodsByIds(ctx.db, ids.filter((id) => z.uuid().safeParse(id).success)) : new Map<string, Food>();
+  const foods = ids.length ? await getFoodsByIds(ctx.db, ids.filter((id) => z.guid().safeParse(id).success)) : new Map<string, Food>();
   const unknown = ids.filter((id) => !foods.has(id));
   if (unknown.length) throw new AppError(400, "unknown_food", `Unknown food_id ${unknown.join(", ")}. Use ids returned by search_foods, or give restaurant or estimate_per_100g instead.`);
 
@@ -399,7 +399,7 @@ async function callTool(ctx: McpContext, name: string, args: Record<string, unkn
     case "log_meal":
       return logMealTool(ctx, args);
     case "copy_meal": {
-      const a = z.object({ meal_id: z.uuid(), eaten_at: z.string().max(40).nullable().optional(), category: z.string().max(40).nullable().optional() }).parse(args);
+      const a = z.object({ meal_id: z.guid(), eaten_at: z.string().max(40).nullable().optional(), category: z.string().max(40).nullable().optional() }).parse(args);
       const now = ctx.now ?? new Date();
       const eatenAt = parseInstant(a.eaten_at, now);
       const source = await getMeal(ctx.db, a.meal_id);
@@ -408,7 +408,7 @@ async function callTool(ctx: McpContext, name: string, args: Record<string, unkn
       return { status: "logged", meal: describeMeal(meal), day };
     }
     case "delete_meal": {
-      const { meal_id } = z.object({ meal_id: z.uuid() }).parse(args);
+      const { meal_id } = z.object({ meal_id: z.guid() }).parse(args);
       const meal = await getMeal(ctx.db, meal_id);
       await deleteMeal(ctx.db, meal_id);
       return { status: "deleted", meal_id, title: meal.title, date: meal.localDate };

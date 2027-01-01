@@ -41,7 +41,7 @@ export const activityInputSchema = z.object({
   instructions: z.string().max(2000).nullable().default(null),
   config: z
     .object({
-      mobilityRoutineId: z.uuid().nullable().optional(),
+      mobilityRoutineId: z.guid().nullable().optional(),
       prompts: z.array(promptSchema).max(20).optional(),
       autoComplete: z.enum(["morning_weigh_in"]).nullable().optional(),
     })
@@ -57,7 +57,7 @@ export const activityPatchSchema = z.object({
   instructions: z.string().max(2000).nullable().optional(),
   config: z
     .object({
-      mobilityRoutineId: z.uuid().nullable().optional(),
+      mobilityRoutineId: z.guid().nullable().optional(),
       prompts: z.array(promptSchema).max(20).optional(),
       autoComplete: z.enum(["morning_weigh_in"]).nullable().optional(),
     })
@@ -66,7 +66,7 @@ export const activityPatchSchema = z.object({
 
 export const logInputSchema = z.object({
   localDate: localDateSchema,
-  activityId: z.uuid(),
+  activityId: z.guid(),
   completed: z.boolean(),
   value: z.number().min(0).max(100_000).nullable().optional(),
   details: z

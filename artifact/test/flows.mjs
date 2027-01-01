@@ -53,6 +53,14 @@ console.log("database badge:", await page.getByText("Database", { exact: true })
 await page.getByRole("button", { name: "Save meal" }).click();
 await page.waitForTimeout(1200);
 await page.screenshot({ path: `${out}/flow-meal.png` });
+// The meal must really be saved, linked to the built-in food it matched.
+const saved = await api("GET", "/api/meals?start=2000-01-01&end=2100-01-01");
+const meal = saved.body?.meals?.find((m) => m.title === "Fried eggs");
+console.log("meal saved:", Boolean(meal), "food linked:", Boolean(meal?.items?.[0]?.foodId));
+if (!meal?.items?.[0]?.foodId) {
+  console.log("page text:", (await page.locator("main").innerText()).slice(0, 400));
+  throw new Error("meal with a built-in food was not saved");
+}
 
 // 2. Photo upload goes to artifact assets.
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");

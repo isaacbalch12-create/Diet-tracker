@@ -9,7 +9,7 @@ import { getSettings, settingsToday } from "@/lib/services/settings";
 export const maxDuration = 300;
 
 const schema = z.object({
-  conversationId: z.uuid().nullable().optional(),
+  conversationId: z.guid().nullable().optional(),
   message: z.string().trim().min(1).max(4000),
 });
 

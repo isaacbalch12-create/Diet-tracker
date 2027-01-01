@@ -10,7 +10,7 @@ export const GET = route(async (req, { db }) => ({
 }));
 
 export const DELETE = route(async (req, { db }) => {
-  const id = z.uuid().parse(query(req).get("id"));
+  const id = z.guid().parse(query(req).get("id"));
   if (!(await revokeConnection(db, id))) throw new AppError(404, "not_found", "Connection not found");
   return { ok: true };
 });
