@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
-  BedDouble,
   BookOpen,
   Check,
   ChevronRight,
@@ -13,14 +12,12 @@ import {
   Eye,
   EyeOff,
   Footprints,
-  HeartPulse,
   Lightbulb,
   ListChecks,
   Moon,
   Plus,
   Scale,
   Settings2,
-  Sun,
   Target,
   UtensilsCrossed,
 } from "lucide-react";
@@ -28,29 +25,29 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { DateNav } from "@/components/date-nav";
-import { KindBadge, ProgressRing, SourceLine, StatusPill, StreakBadge, DOMAIN_COLORS, timeAgo, type PeriodStatusName } from "@/components/kit";
+import { KindBadge, ProgressRing, StatusPill, StreakBadge, DOMAIN_COLORS, type PeriodStatusName } from "@/components/kit";
 import { MealCard } from "@/components/meal-card";
 import { GoalProgress, MACRO_COLORS } from "@/components/nutrition";
 import { useToast } from "@/components/toast";
+import { CalendarTasks } from "./today/calendar-tasks";
 import { Badge, Button, Card, CardTitle, cx, EmptyState, ErrorBanner, Meter, Modal, Skeleton } from "@/components/ui";
-import { api, newRequestId } from "@/lib/client/api";
+import { api } from "@/lib/client/api";
 import { useInsights, useInvalidateData, useSettings, useToday } from "@/lib/client/hooks";
 import type { GoalJ2, SettingsJ, TodayJ } from "@/lib/client/types";
-import { fmtDistance, fmtGoalValue, fmtWater, type UnitPrefs } from "@/lib/client/units";
+import { fmtDistance, fmtGoalValue, type UnitPrefs } from "@/lib/client/units";
 import { DASHBOARD_SECTIONS, OVERVIEW_TILES, type DashboardPrefs, type DashboardSection, type OverviewTile } from "@/lib/db/schema";
 import { fmtKcal } from "@/lib/format";
-import { formatSleepMinutes } from "@/lib/health/metrics";
 import { formatLocalDate, formatTimeInZone, isLocalDate } from "@/lib/time";
 import { formatWeight } from "@/lib/units";
 
 const SECTION_LABELS: Record<DashboardSection, string> = {
   overview: "Daily overview",
+  tasks: "Today's tasks (Google Calendar)",
   goals: "Goal progress",
   nutrition: "Nutrition",
   training: "Training",
   running: "Running",
-  health: "Steps & sleep",
-  routines: "Routines",
+  routines: "Daily habits",
   insights: "Insights",
   timeline: "Activity log",
 };
@@ -59,13 +56,9 @@ const TILE_LABELS: Record<OverviewTile, string> = {
   weight: "Body weight",
   calories: "Calories",
   macros: "Protein · carbs · fat",
-  water: "Water",
   workout: "Workout",
-  run: "Run",
-  steps: "Steps",
-  sleep: "Sleep",
-  morning: "Morning routine",
-  night: "Nightly routine",
+  run: "Runs this week",
+  morning: "Daily habits",
 };
 
 function prefsOf(s: SettingsJ): UnitPrefs {
@@ -128,9 +121,6 @@ function Overview({ t, s, tiles }: { t: TodayJ; s: SettingsJ; tiles: OverviewTil
   const kcalTarget = n.goals.calories;
   const m = n.weights.morning?.weightKg ?? null;
   const nt = n.weights.night?.weightKg ?? null;
-  const steps = t.health.steps;
-  const stepGoal = t.goals.find((g) => g.metric === "steps" && g.period === "daily");
-  const sleep = t.health.sleep;
   const run = t.running.status;
   const w = t.training.workouts;
   const routine = (slot: "morning" | "night") => t.routines[slot].progress;
@@ -144,51 +134,17 @@ function Overview({ t, s, tiles }: { t: TodayJ; s: SettingsJ; tiles: OverviewTil
     macros: (
       <Tile href="/nutrition" icon={<UtensilsCrossed className="size-3.5" />} color={MACRO_COLORS.protein} label="Macros" value={`P ${Math.round(n.totals.values.protein ?? 0)} g`} sub={`C ${Math.round(n.totals.values.carbs ?? 0)} g · F ${Math.round(n.totals.values.fat ?? 0)} g${n.goals.protein ? ` · P goal ${Math.round(n.goals.protein)} g` : ""}`} />
     ),
-    water: <WaterTile t={t} s={s} />,
     workout: (
       <Tile href={w[0] ? `/training/workouts/${w[0].id}` : "/training?start=1"} icon={<Dumbbell className="size-3.5" />} color={DOMAIN_COLORS.training} label="Workout" value={w.length ? (w.some((x) => x.status === "in_progress") ? "In progress" : "Done") : <span className="text-muted">None yet</span>} sub={w.length ? `${w.reduce((a, x) => a + x.setCount, 0)} sets · ${w.map((x) => x.name).join(", ")}` : "Tap to start"} />
     ),
     run: (
-      <Tile href="/running" icon={<Footprints className="size-3.5" />} color={DOMAIN_COLORS.running} label="Run" value={run?.status === "done" ? (run.hasDistance ? fmtDistance(run.distanceM, p.distanceUnit) : "Done") : run?.status === "rest" ? "Rest day" : run?.status === "recovery" ? "Recovery day" : run?.status === "short" ? `Short · ${fmtDistance(run.distanceM, p.distanceUnit)}` : <span className="text-muted">Not yet</span>} sub={<StreakBadge count={t.running.streak.current} unit="days" best={t.running.streak.longest} />} />
-    ),
-    steps: (
-      <Tile href="/health" icon={<Footprints className="size-3.5" />} color={DOMAIN_COLORS.health} label="Steps" ring={stepGoal && steps ? steps.value / stepGoal.targetValue : undefined} value={steps ? Math.round(steps.value).toLocaleString() : <span className="text-muted">No data</span>} sub={steps ? `Synced ${timeAgo(steps.syncedAt)}` : "Set up phone sync"} />
-    ),
-    sleep: (
-      <Tile href="/health" icon={<BedDouble className="size-3.5" />} color={DOMAIN_COLORS.health} label="Sleep" value={sleep ? formatSleepMinutes(sleep.value) : <span className="text-muted">No data</span>} sub={t.health.sleepScore ? `Score ${Math.round(t.health.sleepScore.value)} (${t.health.sleepScore.origin ?? "source"})` : sleep ? sleep.sourceLabel : "Last night"} />
+      <Tile href="/running" icon={<Footprints className="size-3.5" />} color={DOMAIN_COLORS.running} label="Runs this week" ring={t.running.plan.thisWeek.runDays / t.running.plan.plan.perWeek} value={`${t.running.plan.thisWeek.runDays} / ${t.running.plan.plan.perWeek}`} sub={run?.status === "done" || run?.status === "short" ? (run.hasDistance ? `Ran ${fmtDistance(run.distanceM, p.distanceUnit)} today` : "Ran today") : t.running.plan.today.planned ? "Run day today" : t.running.plan.thisWeek.remaining === 0 ? "Week done" : `${t.running.plan.thisWeek.remaining} to go`} />
     ),
     morning: (
-      <Tile href="/routines/morning" icon={<Sun className="size-3.5" />} color="var(--warning)" label="Morning routine" ring={routine("morning").pct} value={`${routine("morning").done}/${routine("morning").required}`} sub={routine("morning").complete ? "Complete" : "Activities done"} />
+      <Tile href="/routines/morning" icon={<ListChecks className="size-3.5" />} color="var(--accent)" label="Daily habits" ring={routine("morning").pct} value={`${routine("morning").done}/${routine("morning").required}`} sub={routine("morning").complete ? "All done" : "Habits done"} />
     ),
-    night: <Tile href="/routines/night" icon={<Moon className="size-3.5" />} color="var(--accent)" label="Nightly routine" ring={routine("night").pct} value={`${routine("night").done}/${routine("night").required}`} sub={routine("night").complete ? "Complete" : "Activities done"} />,
   };
   return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">{tiles.map((k) => <div key={k}>{render[k]}</div>)}</div>;
-}
-
-function WaterTile({ t, s }: { t: TodayJ; s: SettingsJ }) {
-  const toast = useToast();
-  const invalidate = useInvalidateData();
-  const [busy, setBusy] = useState(false);
-  const unit = s.waterUnit;
-  const step = unit === "oz" ? 8 : 250;
-  const add = async () => {
-    setBusy(true);
-    try {
-      await api.post("/api/water", { value: step, unit, localDate: t.date, clientRequestId: newRequestId() });
-      await invalidate();
-    } catch (err) {
-      toast.error(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Tile icon={<Droplets className="size-3.5" />} color={DOMAIN_COLORS.health} label="Water" ring={t.water.targetMl ? t.water.totalMl / t.water.targetMl : undefined} value={fmtWater(t.water.totalMl, unit)} sub={t.water.targetMl ? `Goal ${fmtWater(t.water.targetMl, unit)}` : `${t.water.entries.length} entries`}>
-      <button type="button" disabled={busy} onClick={add} className="mt-0.5 inline-flex h-7 w-fit items-center gap-1 rounded-md border border-line-strong px-2 text-xs font-medium text-fg hover:bg-surface-3 disabled:opacity-50" aria-label={`Add ${step} ${unit} of water`}>
-        <Plus className="size-3" /> {step} {unit}
-      </button>
-    </Tile>
-  );
 }
 
 const DASHBOARD_GOAL_LIMIT = 8;
@@ -212,7 +168,7 @@ function GoalsSection({ t, s }: { t: TodayJ; s: SettingsJ }) {
       </CardTitle>
       {goals.length === 0 ? (
         <EmptyState icon={<Target className="size-8" />} title="No goals on your dashboard" action={<Link href="/goals?new=1"><Button size="sm"><Plus className="size-4" /> Add a goal</Button></Link>}>
-          Create goals for nutrition, training, running, sleep, steps and routines.
+          Create goals for nutrition, training, running and routines.
         </EmptyState>
       ) : (
         <ul className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -341,106 +297,39 @@ function TrainingSection({ t, s }: { t: TodayJ; s: SettingsJ }) {
 }
 
 function RunningSection({ t, s }: { t: TodayJ; s: SettingsJ }) {
-  const toast = useToast();
-  const invalidate = useInvalidateData();
-  const [busy, setBusy] = useState(false);
   const st = t.running.status;
-  const markOff = async (kind: "rest" | "recovery" | null) => {
-    setBusy(true);
-    try {
-      if (kind) await api.post("/api/runs/day-off", { localDate: t.date, kind, notes: null });
-      else await api.del(`/api/runs/day-off?date=${t.date}`);
-      await invalidate();
-      toast.success(kind ? `Marked as a ${kind} day — your streak is safe` : "Day-off marker removed");
-    } catch (err) {
-      toast.error(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const statusText =
-    st?.status === "done" ? `Run complete${st.hasDistance ? ` · ${fmtDistance(st.distanceM, s.distanceUnit)}` : ""}` : st?.status === "short" ? `Short of your minimum · ${fmtDistance(st.distanceM, s.distanceUnit)}` : st?.status === "rest" ? "Planned rest day" : st?.status === "recovery" ? "Planned recovery day" : st?.status === "missed" ? "No run logged" : "Not run yet";
+  const plan = t.running.plan;
+  const ranToday = st?.status === "done" || st?.status === "short";
+  const statusText = ranToday
+    ? `Ran today${st?.hasDistance ? ` · ${fmtDistance(st.distanceM, s.distanceUnit)}` : ""}`
+    : plan.today.planned
+      ? "Run day today"
+      : plan.nextPlanned
+        ? `Next planned run: ${formatLocalDate(plan.nextPlanned, { weekday: "long" })}`
+        : "No run planned today";
   return (
     <Card>
-      <CardTitle action={<Link href="/running" className="text-sm font-medium text-accent">Running</Link>} sub={t.running.minDistanceM ? `Daily minimum ${fmtDistance(t.running.minDistanceM, s.distanceUnit)}` : t.running.hasGoal ? "Goal: run every day" : undefined}>
-        Daily run
+      <CardTitle action={<Link href="/running" className="text-sm font-medium text-accent">Running</Link>} sub={`${plan.plan.perWeek} runs a week${plan.daysLabel ? ` · ${plan.daysLabel}` : ""}`}>
+        This week&apos;s runs
       </CardTitle>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className={cx("flex size-10 items-center justify-center rounded-full", st?.status === "done" ? "bg-good-soft text-good-text" : st?.status === "rest" || st?.status === "recovery" ? "bg-surface-3 text-fg-2" : "bg-surface-2 text-muted")}>
-            {st?.status === "done" ? <Check className="size-5" /> : <Footprints className="size-5" />}
-          </span>
+          <ProgressRing value={plan.thisWeek.runDays / plan.plan.perWeek} size={48} color={DOMAIN_COLORS.running} label={`${plan.thisWeek.runDays} of ${plan.plan.perWeek} runs this week`}>
+            {plan.thisWeek.runDays}/{plan.plan.perWeek}
+          </ProgressRing>
           <div>
             <p className="text-sm font-medium text-fg">{statusText}</p>
-            <StreakBadge count={t.running.streak.current} unit="days" best={t.running.streak.longest} />
+            <StreakBadge count={plan.streak.current} unit="weeks" best={plan.streak.longest} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {st?.status !== "done" && st?.status !== "short" && (
-            <Link href="/running?log=1">
-              <Button size="sm">
-                <Plus className="size-4" /> Log run
-              </Button>
-            </Link>
-          )}
-          {(st?.status === "pending" || st?.status === "missed") && (
-            <>
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => markOff("rest")}>
-                Rest day
-              </Button>
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => markOff("recovery")}>
-                Recovery day
-              </Button>
-            </>
-          )}
-          {(st?.status === "rest" || st?.status === "recovery") && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => markOff(null)}>
-              Undo
-            </Button>
-          )}
-        </div>
-      </div>
-      {t.running.streak.daysWithoutRest >= 10 && <p className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning-text">{t.running.streak.daysWithoutRest} days in a row without a rest or recovery day. A planned recovery day keeps your streak — and pain or unusual fatigue are signals to rest.</p>}
-    </Card>
-  );
-}
-
-function HealthSection({ t }: { t: TodayJ }) {
-  const h = t.health;
-  const none = !h.steps && !h.sleep && !h.restingHr;
-  const stages = (h.sleep?.details as { stages?: { deep?: number | null; rem?: number | null; core?: number | null; awake?: number | null } | null } | null)?.stages ?? null;
-  return (
-    <Card>
-      <CardTitle action={<Link href="/health" className="text-sm font-medium text-accent">Steps & sleep</Link>}>Phone health data</CardTitle>
-      {none ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted">No steps or sleep for this day. Data arrives from your phone (Apple Health via Shortcuts or Health Auto Export) or can be entered by hand.</p>
-          <Link href="/health/connect">
-            <Button size="sm" variant="secondary">
-              <HeartPulse className="size-4" /> Set up sync
+        {!ranToday && (
+          <Link href="/running?log=1">
+            <Button size="sm">
+              <Plus className="size-4" /> Log run
             </Button>
           </Link>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-xs font-medium text-muted">Steps</p>
-            <p className="text-2xl font-semibold text-fg tabular">{h.steps ? Math.round(h.steps.value).toLocaleString() : "—"}</p>
-            {h.steps && <SourceLine label={h.steps.sourceLabel} syncedAt={h.steps.syncedAt} origin={h.steps.origin} />}
-          </div>
-          <div>
-            <p className="text-xs font-medium text-muted">Sleep (night ending this day)</p>
-            <p className="text-2xl font-semibold text-fg tabular">{h.sleep ? formatSleepMinutes(h.sleep.value) : "—"}</p>
-            {stages && (stages.deep != null || stages.rem != null || stages.core != null) && (
-              <p className="text-xs text-fg-2 tabular">
-                Deep {formatSleepMinutes(stages.deep ?? 0)} · Core {formatSleepMinutes(stages.core ?? 0)} · REM {formatSleepMinutes(stages.rem ?? 0)}
-              </p>
-            )}
-            <p className="text-xs text-fg-2">{h.sleepScore ? `Sleep score ${Math.round(h.sleepScore.value)} — provided by ${h.sleepScore.origin}` : "No sleep score from a connected source"}</p>
-            {h.sleep && <SourceLine label={h.sleep.sourceLabel} syncedAt={h.sleep.syncedAt} origin={h.sleep.origin} />}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </Card>
   );
 }
@@ -467,15 +356,15 @@ function RoutineList({ t, slot }: { t: TodayJ; slot: "morning" | "night" }) {
     <div>
       <div className="mb-2 flex items-center justify-between gap-2">
         <Link href={`/routines/${slot}${t.date === t.today ? "" : `?date=${t.date}`}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-fg hover:underline">
-          {slot === "morning" ? <Sun className="size-4 text-warning" /> : <Moon className="size-4 text-accent" />}
-          {slot === "morning" ? "Morning" : "Night"}
+          {slot === "morning" ? <ListChecks className="size-4 text-accent" /> : <Moon className="size-4 text-accent" />}
+          {slot === "morning" ? "In order through the day" : "Night (old routine)"}
         </Link>
         <span className="text-xs text-muted tabular">
           {r.progress.done}/{r.progress.required} required
         </span>
       </div>
       {r.activities.length === 0 ? (
-        <p className="text-sm text-muted">No activities. <Link className="text-accent" href={`/routines/${slot}`}>Set up</Link></p>
+        <p className="text-sm text-muted">No habits yet. <Link className="text-accent" href={`/routines/${slot}`}>Set up</Link></p>
       ) : (
         <ul className="flex flex-col gap-1">
           {r.activities.map((a) => (
@@ -510,11 +399,13 @@ function RoutineList({ t, slot }: { t: TodayJ; slot: "morning" | "night" }) {
 function RoutinesSection({ t }: { t: TodayJ }) {
   return (
     <Card>
-      <CardTitle action={<Link href="/journal" className="inline-flex items-center gap-1 text-sm font-medium text-accent"><BookOpen className="size-4" /> Journal</Link>}>Routines</CardTitle>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <RoutineList t={t} slot="morning" />
-        <RoutineList t={t} slot="night" />
-      </div>
+      <CardTitle action={<Link href="/journal" className="inline-flex items-center gap-1 text-sm font-medium text-accent"><BookOpen className="size-4" /> Journal</Link>}>Daily habits</CardTitle>
+      <RoutineList t={t} slot="morning" />
+      {t.routines.night.activities.length > 0 && (
+        <div className="mt-5">
+          <RoutineList t={t} slot="night" />
+        </div>
+      )}
     </Card>
   );
 }
@@ -715,6 +606,8 @@ export function TodayView({ initialDate }: { initialDate: string | null }) {
     switch (key) {
       case "overview":
         return s.dashboard.tiles.length ? <Overview t={tt} s={s} tiles={s.dashboard.tiles} /> : null;
+      case "tasks":
+        return tt.date >= tt.today ? <CalendarTasks date={tt.date} settings={s} /> : null;
       case "goals":
         return <GoalsSection t={tt} s={s} />;
       case "nutrition":
@@ -723,8 +616,6 @@ export function TodayView({ initialDate }: { initialDate: string | null }) {
         return <TrainingSection t={tt} s={s} />;
       case "running":
         return <RunningSection t={tt} s={s} />;
-      case "health":
-        return <HealthSection t={tt} />;
       case "routines":
         return <RoutinesSection t={tt} />;
       case "insights":
@@ -736,6 +627,7 @@ export function TodayView({ initialDate }: { initialDate: string | null }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <h1 className="sr-only">Today</h1>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DateNav date={active ?? today} today={today} onChange={changeDate} />
         <div className="flex items-center gap-2">

@@ -38,9 +38,22 @@ export interface Caps {
   user: any | null;
   assets: { upload(b: Blob): Promise<{ id: string; url: string; sizeBytes: number; contentType: string }>; delete(id: string): Promise<void> } | null;
   downloads: { save(f: { filename: string; data: Blob | string }): Promise<unknown> } | null;
+  mcp: McpNs | null;
 }
 
-export const caps: Caps = { sample: null, db: null, user: null, assets: null, downloads: null };
+export interface McpResult {
+  content?: { type: string; text?: string }[];
+  structuredContent?: unknown;
+  payload?: unknown;
+  cache?: { storedAt: number };
+}
+export interface McpNs {
+  callTool(server: string, tool: string, input?: unknown): Promise<McpResult>;
+  watchTool(server: string, tool: string, input: unknown, handler: (e: { type: "data"; result: McpResult } | { type: "error"; error: { code: string; message: string; retryable?: boolean } }) => void, opts?: { refetchInterval?: number }): () => void;
+  describeTool(server: string, tool: string): Promise<{ inputSchema: unknown }>;
+}
+
+export const caps: Caps = { sample: null, db: null, user: null, assets: null, downloads: null, mcp: null };
 export let sampleLimits: Awaited<ReturnType<SampleFn["limits"]>> | null = null;
 
 function claude(): { use: Use } | null {
@@ -54,13 +67,15 @@ const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
 export async function initCaps(): Promise<void> {
   const c = claude();
   if (!c) return;
-  const [db, user, sample, assets, downloads] = await Promise.all([
+  const [db, user, sample, assets, downloads, mcp] = await Promise.all([
     withTimeout(c.use("db"), 30_000),
     withTimeout(c.use("user"), 30_000),
     withTimeout(c.use("sample"), 30_000),
     withTimeout(c.use("assets"), 30_000),
     withTimeout(c.use("downloads"), 30_000),
+    withTimeout(c.use("mcp"), 30_000),
   ]);
+  caps.mcp = mcp as McpNs | null;
   caps.db = db;
   caps.user = user;
   caps.sample = sample as SampleFn | null;

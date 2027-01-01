@@ -1,0 +1,3 @@
+ALTER TABLE "settings" ALTER COLUMN "dashboard" SET DEFAULT '{"order":["overview","tasks","goals","nutrition","training","running","routines","insights","timeline"],"hidden":[],"tiles":["weight","calories","macros","workout","run","morning"],"hiddenGoalIds":[]}'::jsonb;--> statement-breakpoint
+ALTER TABLE "settings" ADD COLUMN "integrations" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "settings" ADD COLUMN "run_plan" jsonb DEFAULT '{"perWeek":3,"days":[2,4,6]}'::jsonb NOT NULL;

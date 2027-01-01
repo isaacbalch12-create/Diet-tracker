@@ -24,8 +24,9 @@ export const STATUS_META: Record<RunStatus, StatusMeta> = {
   short: { label: "Below minimum", tone: "warning", fill: "var(--warning)", cell: "" },
   rest: { label: "Rest day", tone: "neutral", fill: "var(--surface-3)", cell: "border border-line-strong" },
   recovery: { label: "Recovery day", tone: "accent", fill: "var(--accent-soft)", cell: "border border-accent/60" },
-  missed: { label: "Missed", tone: "critical", fill: "color-mix(in srgb, var(--critical) 55%, transparent)", cell: "" },
-  pending: { label: "Not logged yet", tone: "outline", fill: "transparent", cell: "border border-dashed border-line-strong" },
+  missed: { label: "Missed planned run", tone: "critical", fill: "color-mix(in srgb, var(--critical) 55%, transparent)", cell: "" },
+  pending: { label: "Planned run", tone: "outline", fill: "transparent", cell: "border border-dashed border-line-strong" },
+  off: { label: "No run needed", tone: "neutral", fill: "var(--surface-2)", cell: "" },
 };
 
 /** Perceived effort, 1 (very easy) to 10 (max). */

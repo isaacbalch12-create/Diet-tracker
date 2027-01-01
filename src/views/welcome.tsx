@@ -60,7 +60,7 @@ export function WelcomeView() {
         </span>
         <div>
           <h1 className="text-xl font-semibold">Welcome to Momentum</h1>
-          <p className="text-sm text-muted">Nutrition, training, daily running, steps, sleep and your morning and nightly routines in one place. Two quick steps — everything can be changed later.</p>
+          <p className="text-sm text-muted">Nutrition, weight, training, running and your daily habits in one place. Two quick steps — everything can be changed later.</p>
         </div>
       </div>
       {step === 1 ? (

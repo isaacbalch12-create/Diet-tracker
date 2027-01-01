@@ -1,7 +1,8 @@
+import { normalizePlan } from "../running/plan";
 import { asc, eq } from "drizzle-orm";
 import type { z } from "zod";
 import type { DbOrTx } from "../db";
-import { DASHBOARD_SECTIONS, goals, settings, type Goal, type Settings } from "../db/schema";
+import { DASHBOARD_SECTIONS, goals, OVERVIEW_TILES, settings, type DashboardSection, type Goal, type Settings } from "../db/schema";
 import { badRequest } from "../errors";
 import type { GoalVersion } from "../nutrition/goals";
 import { goalForDate } from "../nutrition/goals";
@@ -14,10 +15,35 @@ export const FIRST_GOAL_DATE = "2000-01-01";
 
 export async function getSettings(db: DbOrTx): Promise<Settings> {
   const [row] = await db.select().from(settings).where(eq(settings.id, 1));
-  if (row) return row;
+  if (row) return withCurrentDashboard(row);
   await db.insert(settings).values({ id: 1 }).onConflictDoNothing();
   const [created] = await db.select().from(settings).where(eq(settings.id, 1));
-  return created;
+  return withCurrentDashboard(created);
+}
+
+/** Saved dashboard layouts may name sections or tiles that no longer exist (water, steps, sleep): drop them. */
+/** Sections added since the order was saved go in at their default position. */
+function withNewSections(order: string[]): DashboardSection[] {
+  const out = [...order] as DashboardSection[];
+  DASHBOARD_SECTIONS.forEach((sec, i) => {
+    if (!out.includes(sec)) out.splice(Math.min(i, out.length), 0, sec);
+  });
+  return out;
+}
+
+function withCurrentDashboard(s: Settings): Settings {
+  const d = s.dashboard;
+  const sections = new Set<string>(DASHBOARD_SECTIONS);
+  const tiles = new Set<string>(OVERVIEW_TILES);
+  return {
+    ...s,
+    dashboard: {
+      order: withNewSections(d.order.filter((x) => sections.has(x))),
+      hidden: d.hidden.filter((x) => sections.has(x)),
+      tiles: d.tiles.filter((x) => tiles.has(x)),
+      hiddenGoalIds: d.hiddenGoalIds ?? [],
+    },
+  };
 }
 
 export function settingsToday(s: Pick<Settings, "timezone" | "dayStartHour">, now = new Date()): LocalDate {
@@ -51,6 +77,7 @@ export async function updateSettings(db: DbOrTx, input: z.infer<typeof settingsI
   if (input.oneRmFormula) patch.oneRmFormula = input.oneRmFormula;
   if (input.maxRepsFor1rm !== undefined) patch.maxRepsFor1rm = input.maxRepsFor1rm;
   if (input.showRpe !== undefined) patch.showRpe = input.showRpe;
+  if (input.runPlan) patch.runPlan = normalizePlan(input.runPlan);
   if (input.runTypes) patch.runTypes = [...new Map(input.runTypes.map((c) => [c.toLowerCase(), c])).values()];
   if (input.dashboard) {
     // Keep every section in the order list exactly once, appending any missing ones.

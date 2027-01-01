@@ -126,6 +126,7 @@ export const settingsInputSchema = z.object({
   maxRepsFor1rm: z.number().int().min(1).max(30).optional(),
   showRpe: z.boolean().optional(),
   runTypes: z.array(z.string().trim().min(1).max(40)).min(1).max(20).optional(),
+  runPlan: z.object({ perWeek: z.number().int().min(1).max(7), days: z.array(z.number().int().min(0).max(6)).max(7) }).optional(),
   dashboard: z
     .object({
       order: z.array(z.enum(DASHBOARD_SECTIONS)).max(20),

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createMemoryDb, type Db } from "@/lib/db";
-import { mobilityRoutines, routineActivities, settings as settingsTable, type Settings } from "@/lib/db/schema";
+import { mobilityRoutines, routineActivities, settings as settingsTable, userGoals, type Settings } from "@/lib/db/schema";
 import { AppError } from "@/lib/errors";
 import { createMeal } from "@/lib/services/meals";
 import { getSettings, setGoals, updateSettings } from "@/lib/services/settings";
@@ -190,8 +190,15 @@ describe("running", () => {
     const o = await runningOverview(db, { start: "2026-10-27", end: TODAY }, s, TODAY);
     expect(o.streaks.current).toBe(3);
     expect(o.days.find((d) => d.date === "2026-10-30")?.status).toBe("recovery");
-    expect(o.days.find((d) => d.date === TODAY)?.status).toBe("pending");
+    // Monday is not a planned run day (default plan: Tue, Thu, Sat), so nothing is due.
+    expect(o.days.find((d) => d.date === TODAY)?.status).toBe("off");
     expect(o.consistency.pct).toBe(1);
+    // Last week had 3 run days (Thu, Sat, Sun): target met, so the weekly streak is 1.
+    expect(o.plan.plan).toEqual({ perWeek: 3, days: [2, 4, 6] });
+    expect(o.plan.streak).toEqual({ current: 1, longest: 1 });
+    expect(o.plan.thisWeek.runDays).toBe(0);
+    expect(o.plan.today).toEqual({ planned: false, ran: false });
+    expect(o.plan.nextPlanned).toBe("2026-11-03");
     expect(o.totals.distanceM).toBeCloseTo(5 * 1609.344, 3);
     await expect(setDayOff(db, dayOffSchema.parse({ localDate: "2026-11-01", kind: "rest" }))).rejects.toMatchObject({ code: "run_logged" });
     await setDayOff(db, dayOffSchema.parse({ localDate: TODAY, kind: "rest" }));
@@ -282,38 +289,54 @@ describe("routines and journal", () => {
     expect(await ensureDefaults(db, { ...s, onboarded: false }, TODAY)).toBe(false); // waits for onboarding
     expect(await ensureDefaults(db, s, TODAY)).toBe(true);
     expect(await ensureDefaults(db, await getSettings(db), TODAY)).toBe(false);
-    const morning = await getRoutineDay(db, "morning", TODAY);
-    expect(morning.activities.map((a) => a.kind)).toEqual(["mobility", "reading", "journal", "checklist"]);
-    expect(morning.activities[3]).toMatchObject({ title: "Hygiene", required: true });
-    expect(morning.activities[0].mobility?.items.map((i) => i.name)).toEqual(DAILY_MOBILITY.map((i) => i.name));
-    expect(morning.activities[0].mobility?.items.find((i) => i.name === "Pigeon Stretch")).toMatchObject({ perSide: true, targetNote: "45 seconds" });
-    const night = await getRoutineDay(db, "night", TODAY);
-    expect(night.activities.map((a) => a.title)).toContain("Hygiene");
-    // Morning and night share one mobility routine.
-    expect(night.activities[0].mobility?.id).toBe(morning.activities[0].mobility?.id);
-    expect(night.activities[2].config.prompts?.map((p) => p.text)).toContain("What went well today?");
+    const habits = await getRoutineDay(db, "morning", TODAY);
+    // One list of daily habits, in the order they happen through the day.
+    expect(habits.activities.map((a) => a.title)).toEqual(["Morning stretch", "Morning weigh-in", "Shower / hygiene", "Research article", "Read 10 pages", "Play or practice chess", "Evening stretch", "Evening hygiene", "Journaling"]);
+    expect(habits.activities.map((a) => a.kind)).toEqual(["mobility", "checklist", "checklist", "checklist", "reading", "checklist", "mobility", "checklist", "journal"]);
+    expect(habits.activities.every((a) => a.required)).toBe(true);
+    expect(habits.activities[0].mobility?.items.map((i) => i.name)).toEqual(DAILY_MOBILITY.map((i) => i.name));
+    expect(habits.activities[0].mobility?.items.find((i) => i.name === "Pigeon Stretch")).toMatchObject({ perSide: true, targetNote: "45 seconds" });
+    // Morning and evening stretch share one mobility routine.
+    expect(habits.activities[6].mobility?.id).toBe(habits.activities[0].mobility?.id);
+    expect(habits.activities[8].config.prompts?.map((p) => p.text)).toContain("What went well today?");
+    expect(habits.activities[4]).toMatchObject({ targetValue: 10, targetUnit: "pages" });
+    expect((await getRoutineDay(db, "night", TODAY)).activities).toHaveLength(0);
     expect((await getSettings(db)).defaultsVersion).toBe(DEFAULTS_VERSION);
-    const [mob, reading, , hygiene] = morning.activities;
-    await logActivity(db, { localDate: TODAY, activityId: hygiene.id, completed: true }, TODAY);
-    await logActivity(db, { localDate: TODAY, activityId: mob.id, completed: true }, TODAY);
+    // Starter goals: 3 runs a week, daily habits, 10 pages.
+    const goals = await goalsWithProgress(db, await getSettings(db), TODAY, {});
+    expect(goals.map((g) => [g.metric, g.period, g.targetValue])).toEqual(
+      expect.arrayContaining([
+        ["run_days", "weekly", 3],
+        ["routine_completion", "daily", 1],
+        ["reading", "daily", 10],
+      ]),
+    );
+    expect(goals.find((g) => g.metric === "routine_completion")?.title).toBe("Complete my daily habits");
+
+    // A morning weigh-in ticks the weigh-in habit by itself.
+    await createWeight(db, { value: 180, unit: "lb", period: "morning", localDate: TODAY }, s);
+    expect((await getRoutineDay(db, "morning", TODAY)).activities[1].log?.completed).toBe(true);
+    const [, , shower, research, reading, chess] = habits.activities;
+    for (const a of [habits.activities[0], shower, research, chess, habits.activities[6], habits.activities[7]]) await logActivity(db, { localDate: TODAY, activityId: a.id, completed: true }, TODAY);
+    // Reaching 10 pages completes the reading habit.
     await logActivity(db, { localDate: TODAY, activityId: reading.id, completed: false, value: 12, details: { title: "Meditations" } }, TODAY);
-    // Journaling ticks off the journal activity automatically.
+    // Journaling ticks off the journal habit automatically.
     await saveJournal(db, journalInputSchema.parse({ localDate: TODAY, slot: "morning", answers: [{ promptId: "p", prompt: "Q", answer: "Grateful for coffee" }] }), TODAY);
     const after = await getRoutineDay(db, "morning", TODAY);
-    expect(after.progress).toMatchObject({ required: 4, done: 4, complete: true });
-    expect((await getRoutineDay(db, "night", TODAY)).progress.done).toBe(0);
+    expect(after.progress).toMatchObject({ required: 9, done: 9, complete: true });
   });
 
   it("keeps history when the routine changes or a template is applied", async () => {
     await ensureDefaults(db, s, "2026-10-30");
-    const day = await getRoutineDay(db, "night", "2026-10-30");
+    const day = await getRoutineDay(db, "morning", "2026-10-30");
     for (const a of day.activities) await logActivity(db, { localDate: "2026-10-30", activityId: a.id, completed: true }, TODAY);
-    const t = await saveRoutineTemplate(db, "night", "Standard night");
-    await createActivity(db, "night", activityInputSchema.parse({ title: "Lay out clothes", kind: "checklist" }), TODAY);
+    const t = await saveRoutineTemplate(db, "morning", "Standard day");
+    await createActivity(db, "morning", activityInputSchema.parse({ title: "Lay out clothes", kind: "checklist" }), TODAY);
+    expect((await getRoutineDay(db, "morning", TODAY)).activities).toHaveLength(10);
     await applyRoutineTemplate(db, t.id, TODAY);
     const stats = await routineStats(db, { start: "2026-10-30", end: TODAY }, 1, TODAY);
-    expect(stats.days.find((d) => d.date === "2026-10-30")?.night.complete).toBe(true);
-    expect((await getRoutineDay(db, "night", TODAY)).activities).toHaveLength(4);
+    expect(stats.days.find((d) => d.date === "2026-10-30")?.morning.complete).toBe(true);
+    expect((await getRoutineDay(db, "morning", TODAY)).activities).toHaveLength(9);
   });
 
   it("upgrades an account seeded with the old defaults once, without touching history or custom choices", async () => {
@@ -337,21 +360,46 @@ describe("routines and journal", () => {
       ])
       .returning();
     for (const a of acts.filter((x) => x.slot === "morning")) await logActivity(db, { localDate: "2026-11-01", activityId: a.id, completed: true }, TODAY);
+    const goal = (input: Record<string, unknown>) => createGoal(db, goalInputSchema.parse({ startDate: OLD, comparator: "at_least", period: "daily", ...input }), TODAY);
+    const oldGoals = {
+      run: await goal({ title: "Run every day", metric: "run_completed", targetValue: 1 }),
+      water: await goal({ title: "Water", metric: "water", targetValue: 2000 }),
+      morning: await goal({ title: "Complete my morning routine", metric: "routine_completion", params: { slot: "morning" }, targetValue: 1 }),
+      night: await goal({ title: "Complete my nightly routine", metric: "routine_completion", params: { slot: "night" }, targetValue: 1 }),
+      reading: await goal({ title: "Read 20 pages a day", metric: "reading", params: { slot: "any", agg: "sum" }, targetValue: 20 }),
+      bench: await goal({ title: "Train 3x", metric: "workouts", targetValue: 3, period: "weekly" }),
+    };
     await db.update(settingsTable).set({ defaultsSeeded: true, defaultsVersion: 0 });
 
     expect(await ensureDefaults(db, await getSettings(db), TODAY)).toBe(true);
     expect(await ensureDefaults(db, await getSettings(db), TODAY)).toBe(false); // runs once
 
-    const morning = await getRoutineDay(db, "morning", TODAY);
-    expect(morning.activities.map((a) => a.title)).toEqual(["Stretching & mobility", "Reading", "Hygiene"]);
-    expect(morning.activities[0].mobility?.name).toBe("Daily mobility");
-    expect(morning.activities[0].mobility?.items).toHaveLength(7);
-    const night = await getRoutineDay(db, "night", TODAY);
-    expect(night.activities.map((a) => a.title)).toEqual(["Stretching & mobility", "Yoga", "hygiene"]); // already had hygiene
-    expect(night.activities[0].mobility?.id).toBe(morning.activities[0].mobility?.id);
-    expect(night.activities[1].mobility?.id).toBe(custom.id); // user's own routine kept
-    // Yesterday was judged against yesterday's activities; old routines stay in the library.
+    // From today: one daily-habits list; the old morning and night routines are archived.
+    const habits = await getRoutineDay(db, "morning", TODAY);
+    expect(habits.activities.map((a) => a.title)).toEqual(["Morning stretch", "Morning weigh-in", "Shower / hygiene", "Research article", "Read 10 pages", "Play or practice chess", "Evening stretch", "Evening hygiene", "Journaling"]);
+    expect(habits.activities[0].mobility?.name).toBe("Daily mobility");
+    expect(habits.activities[0].mobility?.items).toHaveLength(7);
+    expect((await getRoutineDay(db, "night", TODAY)).activities).toHaveLength(0);
+    // Yesterday keeps yesterday's routines, including the user's own Yoga flow.
     expect((await getRoutineDay(db, "morning", "2026-11-01")).progress).toMatchObject({ required: 2, done: 2, complete: true });
+    const nightBefore = await getRoutineDay(db, "night", "2026-11-01");
+    expect(nightBefore.activities.map((a) => a.title)).toEqual(["Stretching & mobility", "Yoga", "hygiene"]);
+    expect(nightBefore.activities[1].mobility?.id).toBe(custom.id);
+    // Goals: retired metrics and the nightly goal are archived, the rest carried over.
+    const byId = new Map((await db.select().from(userGoals)).map((g) => [g.id, g]));
+    expect(byId.get(oldGoals.run.id)?.status).toBe("archived");
+    expect(byId.get(oldGoals.water.id)?.status).toBe("archived");
+    expect(byId.get(oldGoals.night.id)?.status).toBe("archived");
+    expect(byId.get(oldGoals.morning.id)).toMatchObject({ status: "active", title: "Complete my daily habits" });
+    expect(byId.get(oldGoals.reading.id)).toMatchObject({ status: "active", title: "Read 10 pages a day", targetValue: 10 });
+    expect(byId.get(oldGoals.reading.id)?.targetHistory.map((h) => [h.from, h.value])).toEqual([
+      [OLD, 20],
+      [TODAY, 10],
+    ]);
+    expect(byId.get(oldGoals.bench.id)?.status).toBe("active");
+    const weekly = [...byId.values()].filter((g) => g.metric === "run_days" && g.period === "weekly");
+    expect(weekly).toHaveLength(1);
+    expect(weekly[0]).toMatchObject({ title: "Run 3 times a week", targetValue: 3, status: "active" });
     expect((await db.select().from(mobilityRoutines)).map((m) => m.name).sort()).toEqual(["Daily mobility", "Evening wind-down stretches", "Morning mobility", "My own flow"]);
   });
 });
@@ -429,8 +477,10 @@ describe("today and insights", () => {
     expect(t.nutrition.totals.values.calories).toBeCloseTo(304, 6);
     expect(t.running.status?.status).toBe("done");
     expect(t.health.sleep?.value).toBe(455);
-    expect(t.routines.morning.activities.length).toBe(4);
-    expect(t.goals.some((g) => g.metric === "run_completed")).toBe(true);
+    expect(t.routines.morning.activities.length).toBe(9);
+    expect(t.goals.some((g) => g.metric === "run_days" && g.period === "weekly")).toBe(true);
+    expect(t.running.plan.thisWeek.runDays).toBe(1);
+    expect(t.running.plan.today.ran).toBe(true);
     expect(t.timeline.map((x) => x.kind)).toEqual(expect.arrayContaining(["weight", "meal", "run"]));
     const sorted = [...t.timeline].sort((a, b) => a.at.localeCompare(b.at));
     expect(t.timeline).toEqual(sorted);
@@ -464,7 +514,7 @@ describe("backup", () => {
     expect((await listWorkouts(fresh, fs)).length).toBe(1);
     expect((await healthOverview(fresh, { start: TODAY, end: TODAY }, fs)).metrics.steps.days[0].value).toBe(7000);
     expect((await getRoutineDay(fresh, "night", TODAY)).journal?.body).toBe("Good day");
-    expect((await goalsWithProgress(fresh, fs, TODAY, { includeLinked: false })).length).toBeGreaterThanOrEqual(4);
+    expect((await goalsWithProgress(fresh, fs, TODAY, { includeLinked: false })).length).toBeGreaterThanOrEqual(3);
     // A v1 (diet-only) backup replaces diet data but leaves training data alone.
     const v1 = { ...backup, version: 1 };
     for (const k of ["exercises", "workouts", "workoutExercises", "workoutSets", "workoutTemplates", "runEntries"]) delete v1[k];
@@ -492,9 +542,9 @@ describe("assistant tools across areas", () => {
     expect(health.sleep.average).toBe(7);
     expect(health.sleep_score).toMatch(/no sleep score/);
     const routines = (await runAssistantTool(ctx, "get_routines_summary", range)) as { morning: { activities: unknown[] } };
-    expect(routines.morning.activities.length).toBe(4);
+    expect(routines.morning.activities.length).toBe(9);
     const goals = (await runAssistantTool(ctx, "get_goals_progress", {})) as { goal: string }[];
-    expect(goals.some((g) => g.goal === "Run every day")).toBe(true);
+    expect(goals.some((g) => g.goal === "Run 3 times a week")).toBe(true);
     const insights = (await runAssistantTool(ctx, "get_insights", { days: 30 })) as { summaries: unknown };
     expect(insights.summaries).toBeTruthy();
   });

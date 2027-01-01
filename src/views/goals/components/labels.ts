@@ -13,14 +13,16 @@ import { formatLocalDate } from "@/lib/time";
 export type GoalPeriodJ = GoalJ2["recent"][number];
 
 export const CATEGORY_ORDER: GoalCategory[] = ["nutrition", "body", "exercise", "running", "health", "routine", "custom"];
+/** Categories offered when creating a goal (phone health data is no longer tracked). */
+export const CREATE_CATEGORIES: GoalCategory[] = ["nutrition", "body", "exercise", "running", "routine", "custom"];
 
 export const CATEGORY_META: Record<GoalCategory, { label: string; icon: LucideIcon; color: string; blurb: string }> = {
-  nutrition: { label: "Nutrition", icon: UtensilsCrossed, color: DOMAIN_COLORS.nutrition, blurb: "Calories, macros, water, any nutrient" },
+  nutrition: { label: "Nutrition", icon: UtensilsCrossed, color: DOMAIN_COLORS.nutrition, blurb: "Calories, macros, any nutrient" },
   body: { label: "Body", icon: Scale, color: DOMAIN_COLORS.body, blurb: "Target weight, rate of change, weigh-ins" },
   exercise: { label: "Exercise", icon: Dumbbell, color: DOMAIN_COLORS.exercise, blurb: "Workouts, lifts, sets, reps, PRs" },
-  running: { label: "Running", icon: Footprints, color: DOMAIN_COLORS.running, blurb: "Run streaks, distance, consistency" },
+  running: { label: "Running", icon: Footprints, color: DOMAIN_COLORS.running, blurb: "Runs per week, distance" },
   health: { label: "Health", icon: HeartPulse, color: DOMAIN_COLORS.health, blurb: "Steps, sleep, heart rate, HRV, energy" },
-  routine: { label: "Routines", icon: ListChecks, color: DOMAIN_COLORS.routine, blurb: "Morning/night routines, reading, journaling, mobility" },
+  routine: { label: "Habits", icon: ListChecks, color: DOMAIN_COLORS.routine, blurb: "Daily habits, reading, journaling, stretching" },
   custom: { label: "Custom", icon: Sparkles, color: DOMAIN_COLORS.custom, blurb: "Any habit you check in by hand" },
 };
 

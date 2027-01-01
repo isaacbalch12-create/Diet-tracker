@@ -6,7 +6,7 @@
  * routine-log mutation and a small serialized autosaver.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Check, Hash, ListChecks, Moon, NotebookPen, PersonStanding, Sun, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, Hash, ListChecks, Moon, NotebookPen, PersonStanding, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cx } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -14,7 +14,6 @@ import { api, ApiError, newRequestId } from "@/lib/client/api";
 import { useInvalidateData } from "@/lib/client/hooks";
 import type { RoutineDayJ } from "@/lib/client/types";
 import type { JournalPrompt, MobilityItem, RoutineActivityKind, RoutineLogDetails, RoutineSlot } from "@/lib/db/schema";
-import { localParts } from "@/lib/time";
 
 export type Slot = RoutineSlot;
 export type ActivityJ = RoutineDayJ["activities"][number];
@@ -56,8 +55,8 @@ export async function putJson<T>(url: string, body: unknown): Promise<T> {
 // Labels
 
 export const SLOT_META: Record<Slot, { label: string; short: string; icon: LucideIcon; iconClass: string; journalTitle: string }> = {
-  morning: { label: "Morning routine", short: "Morning", icon: Sun, iconClass: "text-warning", journalTitle: "Morning journal" },
-  night: { label: "Nightly routine", short: "Night", icon: Moon, iconClass: "text-accent", journalTitle: "Nightly reflection" },
+  morning: { label: "Daily habits", short: "Habits", icon: ListChecks, iconClass: "text-accent", journalTitle: "Journal" },
+  night: { label: "Nightly routine (old)", short: "Night", icon: Moon, iconClass: "text-accent", journalTitle: "Nightly reflection" },
 };
 
 export const otherSlot = (s: Slot): Slot => (s === "morning" ? "night" : "morning");
@@ -113,14 +112,14 @@ export function mobilityTarget(i: Pick<MobilityItem, "sets" | "reps" | "perSide"
 }
 
 /** Journal slot by time of day: before 3 PM is morning. */
+/**
+ * The list new journal entries belong to. There is now one daily-habits list
+ * (kept in the "morning" slot), so entries always go there; the night slot only
+ * holds older entries. `timezone` is kept for callers.
+ */
 export function slotForNow(timezone: string | undefined): Slot {
-  let hour: number;
-  try {
-    hour = timezone ? localParts(new Date(), timezone).hour : new Date().getHours();
-  } catch {
-    hour = new Date().getHours();
-  }
-  return hour < 15 ? "morning" : "night";
+  void timezone;
+  return "morning";
 }
 
 /** Big, clearly-labelled tick button (≥44px touch target). */

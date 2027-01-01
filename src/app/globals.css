@@ -141,6 +141,42 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * No accidental zooming on phones: quick taps never count as a double-tap
+ * zoom, and text never resizes on rotation. Pinch zoom still works.
+ */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html,
+body,
+a,
+button,
+input,
+label,
+select,
+textarea,
+summary,
+[role="button"],
+[role="checkbox"],
+[role="radio"],
+[role="tab"] {
+  touch-action: manipulation;
+}
+
+/*
+ * iPhone Safari zooms into any text field smaller than 16px when it gets
+ * focus. Unlayered, so it wins over the text-sm utility on fields.
+ */
+@media (pointer: coarse), (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

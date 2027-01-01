@@ -69,12 +69,12 @@ export interface Reminders {
 export const DEFAULT_MEAL_CATEGORIES = ["Breakfast", "Lunch", "Dinner", "Snack"];
 export const DEFAULT_RUN_TYPES = ["Easy", "Long", "Tempo", "Intervals", "Hills", "Recovery jog", "Trail", "Treadmill", "Race"];
 
-/** Dashboard sections, in default order. Users can reorder and hide them. */
-export const DASHBOARD_SECTIONS = ["overview", "goals", "nutrition", "training", "running", "health", "routines", "insights", "timeline"] as const;
+/** Dashboard sections, in default order. Users can reorder and hide them. (Steps & sleep was removed.) */
+export const DASHBOARD_SECTIONS = ["overview", "tasks", "goals", "nutrition", "training", "running", "routines", "insights", "timeline"] as const;
 export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
 
-/** Daily overview tiles. Users choose which appear and in which order. */
-export const OVERVIEW_TILES = ["weight", "calories", "macros", "water", "workout", "run", "steps", "sleep", "morning", "night"] as const;
+/** Daily overview tiles. Users choose which appear and in which order. (Water, steps and sleep were removed.) */
+export const OVERVIEW_TILES = ["weight", "calories", "macros", "workout", "run", "morning"] as const;
 export type OverviewTile = (typeof OVERVIEW_TILES)[number];
 
 export interface DashboardPrefs {
@@ -116,6 +116,10 @@ export const settings = pgTable(
     showRpe: boolean("show_rpe").notNull().default(false),
     runTypes: jsonb("run_types").$type<string[]>().notNull().default(DEFAULT_RUN_TYPES),
     dashboard: jsonb("dashboard").$type<DashboardPrefs>().notNull().default(DEFAULT_DASHBOARD),
+    /** Claude connector features (Google Calendar tasks, Strava sync) and their saved state. */
+    integrations: jsonb("integrations").$type<Integrations>().notNull().default({}),
+    /** Weekly running plan: run days per week and preferred weekdays (0 = Sunday). */
+    runPlan: jsonb("run_plan").$type<{ perWeek: number; days: number[] }>().notNull().default({ perWeek: 3, days: [2, 4, 6] }),
     /** Default goals and routines are created once; deleting them later is respected. */
     defaultsSeeded: boolean("defaults_seeded").notNull().default(false),
     /** Version of the default routines last applied; bumped when the defaults change. */
@@ -633,9 +637,18 @@ export interface JournalPrompt {
   enabled: boolean;
 }
 
+export interface Integrations {
+  calendar?: { enabled: boolean };
+  /** Ticked Google Calendar items: event id → the day it was ticked on. Pruned after 60 days. */
+  calendarChecks?: Record<string, string>;
+  strava?: { enabled: boolean; lastSyncAt?: string | null; imported?: string[] };
+}
+
 export interface RoutineActivityConfig {
   mobilityRoutineId?: string | null;
   prompts?: JournalPrompt[];
+  /** Ticked automatically by another log: "morning_weigh_in" = a morning weight was recorded that day. */
+  autoComplete?: "morning_weigh_in" | null;
 }
 
 export const routineActivities = pgTable(

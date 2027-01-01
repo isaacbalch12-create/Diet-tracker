@@ -79,8 +79,7 @@ function Consistency({ today }: { today: string }) {
             <StreakBadge count={longest} unit="days" best={longest} /> <span className="text-xs text-muted">longest (120 days)</span>
           </div>
         </div>
-        <Stat label="Morning entries" value={last30.filter((e) => e.slot === "morning").length} sub="Last 30 days" />
-        <Stat label="Night entries" value={last30.filter((e) => e.slot === "night").length} sub="Last 30 days" />
+        <Stat label="Entries" value={last30.length} sub="Last 30 days" />
       </div>
       <ul className="mt-4 flex flex-wrap gap-1 border-t border-line pt-3" aria-label="Journaling, last 30 days">
         {strip.map((d) => {
@@ -121,12 +120,14 @@ function EntryPane({ date, slot, today, onChange, onBack }: { date: string; slot
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input type="date" aria-label="Entry date" value={date} max={today} onChange={(e) => e.target.value && isLocalDate(e.target.value) && e.target.value <= today && onChange(e.target.value, slot)} className="w-auto" />
-          <Segmented
-            label="Routine"
-            value={slot}
-            onChange={(s) => onChange(date, s)}
-            options={(["morning", "night"] as const).map((s) => ({ value: s, label: SLOT_META[s].short }))}
-          />
+          {slot === "night" && (
+            <Segmented
+              label="Routine"
+              value={slot}
+              onChange={(s) => onChange(date, s)}
+              options={(["morning", "night"] as const).map((s) => ({ value: s, label: SLOT_META[s].short }))}
+            />
+          )}
         </div>
       </div>
       {rq.error ? (
@@ -240,8 +241,8 @@ export function JournalView({ date, new: isNew }: { date: string | null; new: st
               onChange={setSlotFilter}
               options={[
                 { value: "all", label: "All" },
-                { value: "morning", label: "Morning" },
-                { value: "night", label: "Night" },
+                { value: "morning", label: "Daily" },
+                { value: "night", label: "Old night" },
               ]}
             />
             <div className="relative">
@@ -278,7 +279,7 @@ export function JournalView({ date, new: isNew }: { date: string | null; new: st
                   </Button>
                 }
               >
-                Entries you write here or in your morning and nightly routines show up in this list.
+                Entries you write here or from your daily habits show up in this list.
               </EmptyState>
             )
           ) : (

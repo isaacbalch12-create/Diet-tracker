@@ -1,10 +1,11 @@
+import { normalizePlan, planRequirement, planSummary } from "../running/plan";
 import { and, asc, desc, eq, gte, lte, min, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, DbOrTx } from "../db";
 import { runEntries, userGoals, type RunEntry, type Settings } from "../db/schema";
 import { AppError, badRequest, notFound } from "../errors";
 import { runOverview, toMeters, type RunLike } from "../running/stats";
-import { addDays, type LocalDate } from "../time";
+import { addDays, dayOfWeek, type LocalDate } from "../time";
 import { localDateSchema } from "../validation";
 
 const distanceSchema = z.object({ value: z.number().min(0).max(500), unit: z.enum(["mi", "km"]) }).nullable();
@@ -142,10 +143,20 @@ export async function runningOverview(db: DbOrTx, range: { start: LocalDate; end
   const [entries, goal, earliest] = await Promise.all([listRuns(db, { end: range.end }), dailyRunGoal(db), earliestRunDate(db)]);
   // Before anything is logged (and without a run goal), no past day counts as missed.
   const trackingStart = [earliest, goal?.startDate].filter((x): x is string => !!x).sort()[0] ?? today;
-  const overview = runOverview(entries.map(toRunLike), range, today, { minDistanceM: goal?.minDistanceM ?? null, weekStartsOn: s.weekStartsOn, trackingStart });
+  const runs = entries.map(toRunLike);
+  const plan = normalizePlan(s.runPlan);
+  // Days are judged by the weekly plan: only a planned day in a week that fell short is "missed".
+  const overview = runOverview(runs, range, today, {
+    minDistanceM: goal?.minDistanceM ?? null,
+    weekStartsOn: s.weekStartsOn,
+    trackingStart,
+    requiredOn: planRequirement(runs, plan, s.weekStartsOn, today),
+    plannedOn: (d) => plan.days.includes(dayOfWeek(d)),
+  });
   return {
     range,
     goal,
+    plan: planSummary(runs, plan, s.weekStartsOn, today, trackingStart),
     ...overview,
     entries: entries.filter((e) => e.localDate >= range.start && e.localDate <= range.end).reverse(),
   };

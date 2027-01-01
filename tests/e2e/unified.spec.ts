@@ -72,8 +72,10 @@ test("phone health sync: token-only ingest, scopes, de-duplication and revocatio
   expect(vitals.metrics.steps.loggedDays).toBe(1);
   expect(vitals.metrics.sleep_score.loggedDays).toBe(0); // never invented
 
+  // Steps and sleep are no longer shown anywhere on Today.
   await page.goto("/");
-  await expect(page.getByText("8,123").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today" })).toBeAttached();
+  await expect(page.getByText("8,123")).toHaveCount(0);
 
   const revoked = await apiCall(page.request, "DELETE", `/api/vitals/connections/${connection.id}`);
   expect(revoked.ok()).toBeTruthy();
@@ -82,18 +84,25 @@ test("phone health sync: token-only ingest, scopes, de-duplication and revocatio
   await phone.dispose();
 });
 
-test("dashboard: default routines tick off from Today and sections can be hidden", async ({ page }) => {
+test("dashboard: daily habits tick off from Today and sections can be hidden", async ({ page }) => {
   await login(page);
   await page.goto("/");
-  const routines = page.getByRole("region", { name: "Routines" });
-  await expect(routines.getByText("Stretching & mobility").first()).toBeVisible();
-  await expect(routines.getByText("0/4 required").first()).toBeVisible();
-  await routines.getByRole("checkbox", { name: /Stretching & mobility not done/ }).first().click();
-  await expect(routines.getByText("1/4 required").first()).toBeVisible();
-  // Routine goals update from the same log.
+  const habits = page.getByRole("region", { name: "Daily habits" });
+  await expect(habits.getByText("Morning stretch").first()).toBeVisible();
+  await expect(habits.getByText("Journaling").first()).toBeVisible();
+  // Earlier tests may have logged a morning weight, which ticks "Morning weigh-in" by itself.
+  const counter = habits.getByText(/^\d+\/9 required$/).first();
+  await expect(counter).toBeVisible();
+  const before = Number((await counter.innerText()).split("/")[0]);
+  await habits.getByRole("checkbox", { name: /Morning stretch not done/ }).first().click();
+  await expect(habits.getByText(`${before + 1}/9 required`).first()).toBeVisible();
+  // The habits goal updates from the same log.
   const goals = await (await page.request.get("/api/user-goals")).json();
-  const morning = goals.goals.find((g: { metric: string; params: { slot?: string } }) => g.metric === "routine_completion" && g.params.slot === "morning");
-  expect(morning.current.value).toBeCloseTo(1 / 4, 5);
+  const daily = goals.goals.find((g: { metric: string; params: { slot?: string } }) => g.metric === "routine_completion" && g.params.slot === "morning");
+  expect(daily.title).toBe("Complete my daily habits");
+  expect(daily.current.value).toBeCloseTo((before + 1) / 9, 5);
+  // Calendar tasks need Claude's connectors, so the hosted app doesn't show that section.
+  await expect(page.getByText("Today's tasks")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Customize dashboard" }).click();
   const dlg = page.getByRole("dialog");
@@ -106,7 +115,7 @@ test("dashboard: default routines tick off from Today and sections can be hidden
   await expect(page.getByRole("region", { name: "Activity log" })).toHaveCount(1);
 });
 
-test("running: log a run, mark rest days, streak and goal update", async ({ page }) => {
+test("running: log a run, mark rest days, weekly count and goal update", async ({ page }) => {
   await login(page);
   const day = await today(page);
   const yesterday = new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
@@ -120,10 +129,13 @@ test("running: log a run, mark rest days, streak and goal update", async ({ page
   expect(overview.days.find((d: { date: string }) => d.date === yesterday).status).toBe("recovery");
   expect(overview.days.find((d: { date: string }) => d.date === day).status).toBe("done");
   expect(overview.entries.filter((e: { kind: string }) => e.kind === "run").length).toBe(1);
+  expect(overview.plan.thisWeek.runDays).toBeGreaterThanOrEqual(1);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Running" }).getByText(/Run complete/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Running" }).getByText(/Ran today/)).toBeVisible();
   const goals = await (await page.request.get("/api/user-goals")).json();
-  expect(goals.goals.find((g: { metric: string }) => g.metric === "run_completed").current.status).toBe("met");
+  const weekly = goals.goals.find((g: { metric: string; period: string }) => g.metric === "run_days" && g.period === "weekly");
+  expect(weekly.title).toBe("Run 3 times a week");
+  expect(weekly.current.value).toBeGreaterThanOrEqual(1);
 });
 
 test("training: log a workout set by set, finish it, and see records and goals update", async ({ page }) => {
@@ -160,20 +172,18 @@ test("training: log a workout set by set, finish it, and see records and goals u
 test("goals: create from a preset, see live progress, pause and delete", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await login(page);
-  const day = await today(page);
-  await apiCall(page.request, "POST", "/api/vitals", { localDate: day, metric: "steps", value: 9000 });
   await page.goto("/goals?new=1");
-  await page.getByRole("dialog").getByRole("button", { name: /8,000 steps daily/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Stretch 6× per week/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Create goal" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const goals = await (await page.request.get("/api/user-goals")).json();
-  const steps = goals.goals.find((g: { metric: string }) => g.metric === "steps");
-  expect(steps.current).toMatchObject({ value: 9000, status: "met" });
+  const steps = goals.goals.find((g: { metric: string; period: string }) => g.metric === "mobility_days" && g.period === "weekly");
+  expect(steps.targetValue).toBe(6);
   await page.getByRole("button", { name: `Actions for ${steps.title}` }).click();
   await page.getByRole("menuitem", { name: "Pause" }).click();
   await expect.poll(async () => (await (await page.request.get(`/api/user-goals/${steps.id}`)).json()).goal.status).toBe("paused");
   const paused = (await (await page.request.get(`/api/user-goals/${steps.id}`)).json()).goal;
-  expect(paused.targetValue).toBe(8000); // a status-only change keeps every other field
+  expect(paused.targetValue).toBe(6); // a status-only change keeps every other field
   expect(paused.showOnDashboard).toBe(steps.showOnDashboard);
   const del = await apiCall(page.request, "DELETE", `/api/user-goals/${steps.id}`);
   expect(del.ok()).toBeTruthy();

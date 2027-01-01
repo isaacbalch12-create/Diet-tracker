@@ -13,8 +13,9 @@ import type { Settings } from "../db/schema";
 import { analyzeRelationship } from "../analytics/relationship";
 import { formatSleepMinutes } from "../health/metrics";
 import { goalForDate, goalTargets, evaluateGoal as evaluateNutrient } from "../nutrition/goals";
-import { classifyDays, consistency, runStreaks } from "../running/stats";
-import { addDays, eachDate, type LocalDate } from "../time";
+import { normalizePlan, planSummary, type RunPlan } from "../running/plan";
+import { classifyDays, runStreaks, type RunDay } from "../running/stats";
+import { addDays, eachDate, startOfWeek, type LocalDate } from "../time";
 import { buildSessions } from "../training/sessions";
 import { groupByExercise } from "../training/facts";
 import { e1rmTrend, plateauCheck } from "../training/insights";
@@ -50,7 +51,7 @@ export interface PeriodSummary {
   nutrition: { loggedDays: number; avgCalories: number | null; avgProtein: number | null; proteinTargetDays: number | null };
   body: { startKg: number | null; endKg: number | null; changeKg: number | null; weighInDays: number };
   training: { workouts: number; sets: number; volumeKg: number };
-  running: { runDays: number; distanceM: number; restDays: number; consistencyPct: number | null };
+  running: { runDays: number; distanceM: number; restDays: number; perWeek: number; weeksMet: number; weeksTotal: number };
   health: { avgSteps: number | null; stepDays: number; avgSleepMin: number | null; sleepDays: number };
   routines: { morningPct: number | null; nightPct: number | null; journalDays: number; readingTotal: number };
 }
@@ -66,6 +67,8 @@ interface Loaded {
   runs: Awaited<ReturnType<typeof listRuns>>;
   runGoal: Awaited<ReturnType<typeof dailyRunGoal>>;
   health: Awaited<ReturnType<typeof listHealth>>;
+  plan: RunPlan;
+  weekStartsOn: number;
 }
 
 async function load(db: DbOrTx, s: Settings, start: LocalDate, end: LocalDate): Promise<Loaded> {
@@ -78,7 +81,7 @@ async function load(db: DbOrTx, s: Settings, start: LocalDate, end: LocalDate): 
     dailyRunGoal(db),
     listHealth(db, { start: addDays(start, -1), end }),
   ]);
-  return { days, versions, weights, training, runs, runGoal, health };
+  return { days, versions, weights, training, runs, runGoal, health, plan: normalizePlan(s.runPlan), weekStartsOn: s.weekStartsOn };
 }
 
 function summarize(label: string, range: { start: LocalDate; end: LocalDate }, l: Loaded, routines: Awaited<ReturnType<typeof routineStats>>, today: LocalDate): PeriodSummary {
@@ -118,7 +121,8 @@ function summarize(label: string, range: { start: LocalDate; end: LocalDate }, l
       runDays: trackedRunDays.filter((d) => d.status === "done" || d.status === "short").length,
       distanceM: trackedRunDays.reduce((a, d) => a + d.distanceM, 0),
       restDays: trackedRunDays.filter((d) => d.status === "rest" || d.status === "recovery").length,
-      consistencyPct: consistency(trackedRunDays).pct,
+      perWeek: l.plan.perWeek,
+      ...weeksOnTarget(trackedRunDays, l.plan, l.weekStartsOn, range, today),
     },
     health: { avgSteps: mean(steps), stepDays: steps.length, avgSleepMin: mean(sleep), sleepDays: sleep.length },
     routines: {
@@ -230,19 +234,17 @@ export async function computeInsights(db: DbOrTx, s: Settings, today: LocalDate,
   if (l.runs.length) {
     const minM = l.runGoal?.minDistanceM ?? null;
     const first = l.runs[0].localDate;
-    const cur = classifyDays(l.runs.map(toRunLike), start < first ? first : start, end, today, minM);
-    const prev = first <= addDays(start, -1) ? classifyDays(l.runs.map(toRunLike), prevStart < first ? first : prevStart, addDays(start, -1), today, minM) : [];
-    const c1 = consistency(cur);
-    const c0 = prev.length ? consistency(prev) : null;
-    if (c1.eligible >= 5) {
-      const delta = c0?.pct != null && c1.pct != null ? c1.pct - c0.pct : null;
+    const ps = planSummary(l.runs.map(toRunLike), l.plan, l.weekStartsOn, today, first, 8);
+    const finished = ps.weeks.filter((w) => !w.current);
+    if (finished.length >= 2) {
+      const hit = finished.filter((w) => w.met).length;
       out.push({
-        id: "run-consistency",
+        id: "run-weeks",
         domain: "running",
         kind: "measured",
-        tone: delta != null && delta <= -0.05 ? "attention" : (c1.pct ?? 0) >= 0.8 ? "positive" : "neutral",
-        title: delta == null ? "Running consistency" : delta >= 0.05 ? "Running consistency is improving" : delta <= -0.05 ? "Running consistency dipped" : "Running consistency is steady",
-        detail: `You ran on ${c1.done} of ${c1.eligible} days (${pct(c1.pct)}) in the last ${days} days${c0?.pct != null ? `, vs ${pct(c0.pct)} the ${days} days before` : ""}. ${c1.rest + c1.recovery} planned rest/recovery day${c1.rest + c1.recovery === 1 ? "" : "s"} were excluded.`,
+        tone: hit === finished.length ? "positive" : hit / finished.length >= 0.6 ? "neutral" : "attention",
+        title: ps.streak.current >= 2 ? `${ps.streak.current} weeks in a row with ${l.plan.perWeek}+ runs` : "Weekly running target",
+        detail: `You ran ${l.plan.perWeek}+ times in ${hit} of the last ${finished.length} full weeks. This week so far: ${ps.thisWeek.runDays} of ${l.plan.perWeek}.`,
       });
     }
     const all = classifyDays(l.runs.map(toRunLike), first, today, today, minM);
@@ -322,15 +324,35 @@ export async function computeInsights(db: DbOrTx, s: Settings, today: LocalDate,
   }
 
   const order: Record<InsightTone, number> = { caution: 0, attention: 1, positive: 2, neutral: 3 };
-  out.sort((a, b) => order[a.tone] - order[b.tone]);
+  // Steps and sleep are no longer tracked: their insights stay out.
+  const shown = out.filter((i) => i.domain !== "health");
+  shown.sort((a, b) => order[a.tone] - order[b.tone]);
 
   return {
     range: { start, end },
-    insights: out,
+    insights: shown,
     summaries: {
       daily: summarize("Today", { start: today, end: today }, l, routinesDay, today),
       weekly: summarize("Last 7 days", { start: addDays(today, -6), end: today }, l, routinesWeek, today),
       monthly: summarize(`Last ${days} days`, { start, end }, l, routines, today),
     },
   };
+}
+
+/** Full weeks inside the range (and already over) that reached the weekly run target. */
+function weeksOnTarget(days: RunDay[], plan: RunPlan, weekStartsOn: number, range: { start: LocalDate; end: LocalDate }, today: LocalDate) {
+  const ran = new Set(days.filter((d) => d.status === "done" || d.status === "short").map((d) => d.date));
+  let weeksMet = 0;
+  let weeksTotal = 0;
+  // Weeks before running was tracked don't count.
+  const first = days[0]?.date;
+  if (!first) return { weeksMet, weeksTotal };
+  const from = startOfWeek(first, weekStartsOn);
+  for (let w = startOfWeek(range.start, weekStartsOn); w <= range.end; w = addDays(w, 7)) {
+    const end = addDays(w, 6);
+    if (w < range.start || w < from || end > range.end || end >= today) continue;
+    weeksTotal++;
+    if (eachDate(w, end).filter((d) => ran.has(d)).length >= plan.perWeek) weeksMet++;
+  }
+  return { weeksMet, weeksTotal };
 }

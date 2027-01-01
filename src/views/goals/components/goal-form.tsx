@@ -28,7 +28,7 @@ import {
   type FieldErrors,
   type Slot,
 } from "./draft";
-import { AGG_LABELS, CATEGORY_META, CATEGORY_ORDER, COMPARATOR_LABELS, PERIOD_LABELS, prefsOf } from "./labels";
+import { AGG_LABELS, CATEGORY_META, COMPARATOR_LABELS, CREATE_CATEGORIES, PERIOD_LABELS, prefsOf } from "./labels";
 import { PRESET_BY_ID, PRESETS, type PresetCtx } from "./presets";
 import { goalUrl } from "./use-goal-actions";
 
@@ -54,14 +54,14 @@ const FIXED_TEXT: Record<string, string> = {
 };
 
 const SLOT_REQUIRED: { value: Slot; label: string }[] = [
-  { value: "morning", label: "Morning routine" },
-  { value: "night", label: "Nightly routine" },
-  { value: "both", label: "Both routines" },
+  { value: "morning", label: "Daily habits" },
+  { value: "night", label: "Old nightly routine" },
+  { value: "both", label: "Both" },
 ];
 const SLOT_OPTIONAL: { value: Slot; label: string }[] = [
-  { value: "any", label: "Any routine" },
-  { value: "morning", label: "Morning routine" },
-  { value: "night", label: "Nightly routine" },
+  { value: "any", label: "Anywhere" },
+  { value: "morning", label: "Daily habits" },
+  { value: "night", label: "Old nightly routine" },
 ];
 const WEIGH_INS: { value: Slot; label: string }[] = [
   { value: "morning", label: "Morning weigh-in" },
@@ -503,7 +503,7 @@ function ChooseStep({ ctx, category, onCategory, onPreset, onMetric }: { ctx: Pr
         </Button>
         <h3 className="text-sm font-semibold text-fg">{meta.label}</h3>
         <ul className="flex flex-col gap-2">
-          {METRICS.filter((m) => m.category === category).map((m) => (
+          {METRICS.filter((m) => m.category === category && !m.retired).map((m) => (
             <li key={m.key}>
               <button type="button" onClick={() => onMetric(m.key)} className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left hover:border-accent/60 hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none">
                 <span className="min-w-0 flex-1">
@@ -532,7 +532,7 @@ function ChooseStep({ ctx, category, onCategory, onPreset, onMetric }: { ctx: Pr
           Or choose what to track
         </h3>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {CATEGORY_ORDER.map((c) => {
+          {CREATE_CATEGORIES.map((c) => {
             const meta = CATEGORY_META[c];
             const Icon = meta.icon;
             return (

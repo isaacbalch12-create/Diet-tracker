@@ -115,13 +115,7 @@ export const ASSISTANT_TOOLS: Anthropic.Beta.BetaTool[] = [
     rangeProps,
     ["start_date", "end_date"],
   ),
-  tool(
-    "get_health_summary",
-    "Phone health data for a date range: steps, sleep (hours, with stages when recorded), sleep score (only when a connected device/app supplied one, with its provider), resting heart rate, HRV and active energy — daily values, averages over days with data, weekly averages, trends, sources and last sync time. Days without data are missing, not zero.",
-    rangeProps,
-    ["start_date", "end_date"],
-  ),
-  tool("get_routines_summary", "Morning and nightly routine completion for a date range: completion %, streaks, weekly rates, per-activity completion rates (most and least consistent), reading totals and journaling days. Journal text is private and not included.", rangeProps, ["start_date", "end_date"]),
+  tool("get_routines_summary", "Daily habits completion (stored as the morning slot; the night slot only holds older history) for a date range: completion %, streaks, weekly rates, per-activity completion rates (most and least consistent), reading totals and journaling days. Journal text is private and not included.", rangeProps, ["start_date", "end_date"]),
   tool("get_goals_progress", "Every active and paused goal with its current-period value vs. target (in the user's units), status, streak, success rate and recent history.", {}, []),
   tool("get_insights", "Pre-computed, labeled insights across all areas for the last N days (measured / estimate / observation), plus daily, weekly and period summaries.", { days: { type: "integer", description: "7–365" } }, ["days"]),
   tool(

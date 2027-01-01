@@ -9,11 +9,9 @@ import { useAnalytics, useInsights, useSettings } from "@/lib/client/hooks";
 import { useRouter } from "next/navigation";
 import { KindBadge } from "@/components/kit";
 import { fmtDistance } from "@/lib/client/units";
-import { formatSleepMinutes } from "@/lib/health/metrics";
 import { formatWeightDelta } from "@/lib/units";
 import { StrengthAnalytics } from "@/views/training/analytics-panel";
 import { RunningAnalytics } from "@/views/running/analytics-panel";
-import { HealthAnalytics } from "@/views/health/analytics-panel";
 import { RoutineAnalytics } from "@/views/routines/analytics-panel";
 import type { AnalyticsJ, InsightsJ } from "@/lib/client/types";
 import { fmtKcal, fmtNutrient, fmtPct } from "@/lib/format";
@@ -242,14 +240,13 @@ export function NutritionAnalytics({ qs }: { qs: string }) {
   );
 }
 
-type Tab = "overview" | "nutrition" | "strength" | "running" | "health" | "routines";
+type Tab = "overview" | "nutrition" | "strength" | "running" | "routines";
 const TABS: { value: Tab; label: string }[] = [
   { value: "overview", label: "Overview" },
   { value: "nutrition", label: "Nutrition & body" },
   { value: "strength", label: "Strength" },
   { value: "running", label: "Running" },
-  { value: "health", label: "Steps & sleep" },
-  { value: "routines", label: "Routines" },
+  { value: "routines", label: "Habits" },
 ];
 const INSIGHT_DAYS: Record<RangePreset, number> = { "7d": 7, "30d": 30, "90d": 90, "6m": 182, "1y": 365, all: 365 };
 
@@ -271,12 +268,9 @@ function SummaryCard({ sum, unit, distanceUnit }: { sum: InsightsJ["summaries"][
       {row("Avg protein", sum.nutrition.avgProtein == null ? "—" : `${Math.round(sum.nutrition.avgProtein)} g`, sum.nutrition.proteinTargetDays != null ? `target met ${sum.nutrition.proteinTargetDays}×` : undefined)}
       {row("Weight change", sum.body.changeKg == null ? "—" : formatWeightDelta(sum.body.changeKg, unit), `${sum.body.weighInDays} weigh-in days`)}
       {row("Workouts", String(sum.training.workouts), `${sum.training.sets} sets`)}
-      {row("Run days", String(sum.running.runDays), `${fmtDistance(sum.running.distanceM, distanceUnit)} · ${sum.running.restDays} rest`)}
-      {row("Run consistency", pctTxt(sum.running.consistencyPct), "rest days excluded")}
-      {row("Avg steps", sum.health.avgSteps == null ? "—" : Math.round(sum.health.avgSteps).toLocaleString(), `${sum.health.stepDays} days with data`)}
-      {row("Avg sleep", formatSleepMinutes(sum.health.avgSleepMin), `${sum.health.sleepDays} nights`)}
-      {row("Morning routine", pctTxt(sum.routines.morningPct), "complete days")}
-      {row("Nightly routine", pctTxt(sum.routines.nightPct), "complete days")}
+      {row("Runs", String(sum.running.runDays), `${fmtDistance(sum.running.distanceM, distanceUnit)} · target ${sum.running.perWeek} a week`)}
+      {row("Weeks on target", sum.running.weeksTotal ? `${sum.running.weeksMet}/${sum.running.weeksTotal}` : "—", "full weeks")}
+      {row("Daily habits", pctTxt(sum.routines.morningPct), "complete days")}
       {row("Journaling", `${sum.routines.journalDays} days`, `${Math.round(sum.routines.readingTotal)} pages read`)}
     </Card>
   );
@@ -380,7 +374,6 @@ export function AnalyticsView({ initialTab }: { initialTab?: string | null }) {
       {tab === "nutrition" && <NutritionAnalytics qs={qs} />}
       {tab === "strength" && <StrengthAnalytics range={preset} />}
       {tab === "running" && <RunningAnalytics range={preset} />}
-      {tab === "health" && <HealthAnalytics range={preset} />}
       {tab === "routines" && <RoutineAnalytics range={preset} />}
     </div>
   );

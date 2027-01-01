@@ -1,23 +1,19 @@
 "use client";
 
 import {
-  Activity,
   BarChart3,
   BookOpen,
   CalendarDays,
-  Droplets,
   Dumbbell,
   Footprints,
-  HeartPulse,
   Home,
+  ListChecks,
   LogOut,
   Menu,
-  Moon,
   Plus,
   Scale,
   Settings,
   Sparkles,
-  Sun,
   Target,
   UtensilsCrossed,
   Zap,
@@ -25,11 +21,10 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { api, newRequestId } from "@/lib/client/api";
-import { useInvalidateData, useSettings } from "@/lib/client/hooks";
+import { api } from "@/lib/client/api";
+import { useSettings } from "@/lib/client/hooks";
 import { cx, ErrorBanner, Modal, Spinner } from "./ui";
 import { ReminderScheduler } from "./reminders";
-import { useToast } from "./toast";
 
 export const APP_NAME = "Momentum";
 
@@ -61,14 +56,12 @@ const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
     items: [
       { href: "/training", label: "Training", short: "Train", icon: Dumbbell },
       { href: "/running", label: "Running", short: "Run", icon: Footprints },
-      { href: "/health", label: "Steps & sleep", short: "Health", icon: HeartPulse },
     ],
   },
   {
-    label: "Routines",
+    label: "Habits",
     items: [
-      { href: "/routines/morning", label: "Morning routine", short: "Morning", icon: Sun },
-      { href: "/routines/night", label: "Nightly routine", short: "Night", icon: Moon },
+      { href: "/routines/morning", label: "Daily habits", short: "Habits", icon: ListChecks },
       { href: "/journal", label: "Journal", short: "Journal", icon: BookOpen },
     ],
   },
@@ -91,33 +84,13 @@ function isActive(pathname: string, href: string) {
 }
 
 function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const settings = useSettings();
-  const toast = useToast();
-  const invalidate = useInvalidateData();
-  const [busy, setBusy] = useState(false);
-  const unit = settings.data?.settings.waterUnit ?? "oz";
-  const amounts = unit === "oz" ? [8, 12, 16, 24] : [250, 350, 500, 750];
-  const addWater = async (value: number) => {
-    setBusy(true);
-    try {
-      await api.post("/api/water", { value, unit, clientRequestId: newRequestId() });
-      await invalidate();
-      toast.success(`Added ${value} ${unit} of water`);
-    } catch (err) {
-      toast.error(err);
-    } finally {
-      setBusy(false);
-    }
-  };
   const links: { href: string; label: string; icon: typeof Home; tone: string }[] = [
     { href: "/log", label: "Meal", icon: UtensilsCrossed, tone: "text-[var(--series-cal)]" },
     { href: "/weight?log=1", label: "Weigh-in", icon: Scale, tone: "text-s1" },
     { href: "/training?start=1", label: "Workout", icon: Dumbbell, tone: "text-s2" },
     { href: "/running?log=1", label: "Run", icon: Footprints, tone: "text-s3" },
-    { href: "/routines/morning", label: "Morning", icon: Sun, tone: "text-warning" },
-    { href: "/routines/night", label: "Night", icon: Moon, tone: "text-accent" },
+    { href: "/routines/morning", label: "Habits", icon: ListChecks, tone: "text-accent" },
     { href: "/journal?new=1", label: "Journal", icon: BookOpen, tone: "text-fg-2" },
-    { href: "/health?log=1", label: "Steps / sleep", icon: Activity, tone: "text-s1" },
   ];
   return (
     <Modal open={open} onClose={onClose} title="Quick add">
@@ -128,18 +101,6 @@ function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
             {l.label}
           </Link>
         ))}
-      </div>
-      <div className="mt-4 rounded-xl bg-surface-2 p-3">
-        <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-fg">
-          <Droplets className="size-4 text-s1" aria-hidden /> Water
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {amounts.map((a) => (
-            <button key={a} type="button" disabled={busy} onClick={() => addWater(a)} className="h-9 rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg hover:bg-surface-3 disabled:opacity-50">
-              +{a} {unit}
-            </button>
-          ))}
-        </div>
       </div>
     </Modal>
   );

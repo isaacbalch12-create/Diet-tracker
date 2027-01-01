@@ -559,10 +559,10 @@ export async function goalsWithProgress(db: DbOrTx, s: Settings, today: LocalDat
         ? (names.get(g.params.exerciseId) ?? null)
         : typeof g.params.slot === "string" && g.params.slot !== "any"
           ? g.params.slot === "both"
-            ? "Morning + night"
+            ? "Habits + old nightly"
             : g.params.slot === "morning"
-              ? "Morning routine"
-              : "Nightly routine"
+              ? "Daily habits"
+              : "Old nightly routine"
           : g.metric === "nutrient" && isNutrientKey(g.params.nutrient)
             ? NUTRIENT_BY_KEY[g.params.nutrient].label
             : null;

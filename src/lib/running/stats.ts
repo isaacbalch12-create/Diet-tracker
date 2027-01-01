@@ -40,7 +40,8 @@ export interface RunLike {
   runType: string | null;
 }
 
-export type RunDayStatus = "done" | "short" | "rest" | "recovery" | "missed" | "pending";
+/** "off": no run and none was required that day (not a planned day, or the week's target was met). */
+export type RunDayStatus = "done" | "short" | "rest" | "recovery" | "missed" | "pending" | "off";
 
 export interface RunDay {
   date: LocalDate;
@@ -52,7 +53,7 @@ export interface RunDay {
   maxEffort: number | null;
 }
 
-export function classifyDays(entries: RunLike[], start: LocalDate, end: LocalDate, today: LocalDate, minDistanceM: number | null): RunDay[] {
+export function classifyDays(entries: RunLike[], start: LocalDate, end: LocalDate, today: LocalDate, minDistanceM: number | null, requiredOn?: (date: LocalDate) => boolean, plannedOn?: (date: LocalDate) => boolean): RunDay[] {
   const byDate = new Map<LocalDate, RunLike[]>();
   for (const e of entries) {
     if (e.localDate < start || e.localDate > end) continue;
@@ -70,7 +71,8 @@ export function classifyDays(entries: RunLike[], start: LocalDate, end: LocalDat
     let status: RunDayStatus;
     if (runs.length) status = minDistanceM && hasDistance && distanceM < minDistanceM ? "short" : "done";
     else if (off) status = off.kind as "rest" | "recovery";
-    else status = date >= today ? "pending" : "missed";
+    else if (date >= today) status = plannedOn && !plannedOn(date) ? "off" : "pending";
+    else status = requiredOn && !requiredOn(date) ? "off" : "missed";
     return { date, status, distanceM, runs: runs.length, hasDistance, maxEffort: efforts.length ? Math.max(...efforts) : null };
   });
 }
@@ -90,7 +92,7 @@ export function runStreaks(days: RunDay[]): RunStreaks {
     if (d.status === "done") {
       run += 1;
       longest = Math.max(longest, run);
-    } else if (d.status === "rest" || d.status === "recovery" || d.status === "pending") {
+    } else if (d.status === "rest" || d.status === "recovery" || d.status === "pending" || d.status === "off") {
       continue;
     } else {
       run = 0;
@@ -100,13 +102,13 @@ export function runStreaks(days: RunDay[]): RunStreaks {
   for (let i = days.length - 1; i >= 0; i--) {
     const s = days[i].status;
     if (s === "done") current += 1;
-    else if (s === "rest" || s === "recovery" || s === "pending") continue;
+    else if (s === "rest" || s === "recovery" || s === "pending" || s === "off") continue;
     else break;
   }
   let daysWithoutRest = 0;
   for (let i = days.length - 1; i >= 0; i--) {
     const s = days[i].status;
-    if (s === "pending") continue;
+    if (s === "pending" || s === "off") continue;
     if (s === "done" || s === "short") daysWithoutRest += 1;
     else break;
   }
@@ -119,13 +121,14 @@ export interface Consistency {
   missed: number;
   rest: number;
   recovery: number;
+  off: number;
   /** Days that count: past or completed days that were not planned days off. */
   eligible: number;
   pct: number | null;
 }
 
 export function consistency(days: RunDay[]): Consistency {
-  const c = { done: 0, short: 0, missed: 0, rest: 0, recovery: 0 };
+  const c = { done: 0, short: 0, missed: 0, rest: 0, recovery: 0, off: 0 };
   for (const d of days) if (d.status !== "pending") c[d.status] += 1;
   const eligible = c.done + c.short + c.missed;
   return { ...c, eligible, pct: eligible ? c.done / eligible : null };
@@ -170,14 +173,14 @@ export function runOverview(
   entries: RunLike[],
   range: { start: LocalDate; end: LocalDate },
   today: LocalDate,
-  opts: { minDistanceM: number | null; weekStartsOn: number; trackingStart: LocalDate | null },
+  opts: { minDistanceM: number | null; weekStartsOn: number; trackingStart: LocalDate | null; requiredOn?: (date: LocalDate) => boolean; plannedOn?: (date: LocalDate) => boolean },
 ): RunOverview {
   const effectiveStart = opts.trackingStart ? maxDate(range.start, opts.trackingStart) : range.start;
   const start = effectiveStart > range.end ? range.end : effectiveStart;
-  const days = classifyDays(entries, start, range.end, today, opts.minDistanceM);
+  const days = classifyDays(entries, start, range.end, today, opts.minDistanceM, opts.requiredOn, opts.plannedOn);
   // Streaks look at all history up to the end of the range.
   const historyStart = opts.trackingStart ?? (entries.length ? entries.reduce((m, e) => (e.localDate < m ? e.localDate : m), entries[0].localDate) : start);
-  const fullDays = historyStart <= range.end ? classifyDays(entries, historyStart, range.end, today, opts.minDistanceM) : days;
+  const fullDays = historyStart <= range.end ? classifyDays(entries, historyStart, range.end, today, opts.minDistanceM, opts.requiredOn, opts.plannedOn) : days;
   const runs = entries.filter((e) => e.kind === "run" && e.localDate >= start && e.localDate <= range.end);
   const withDist = runs.filter((r) => r.distanceM != null);
   const efforts = runs.map((r) => r.effort).filter((x): x is number => x != null);

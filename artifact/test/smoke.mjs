@@ -10,7 +10,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 await page.addInitScript({ path: new URL("./fake-claude.js", import.meta.url).pathname });
 const t0 = Date.now();
 await page.goto(url);
-await page.waitForSelector("text=Welcome to Momentum, text=Today", { timeout: 60000 }).catch(() => {});
+await page.locator("h1").first().waitFor({ state: "attached", timeout: 60000 }).catch(() => {});
 await page.waitForTimeout(1500);
 console.log("ready after", Date.now() - t0, "ms");
 console.log("title:", await page.title());

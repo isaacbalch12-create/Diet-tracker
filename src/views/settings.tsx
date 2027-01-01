@@ -73,19 +73,6 @@ function ProfileSection({ data }: { data: SettingsResponse }) {
             />
           )}
         </Field>
-        <Field label="Water unit">
-          {() => (
-            <Segmented
-              label="Water unit"
-              value={f.waterUnit}
-              onChange={(v) => setF({ ...f, waterUnit: v })}
-              options={[
-                { value: "oz", label: "Fluid ounces" },
-                { value: "ml", label: "Milliliters" },
-              ]}
-            />
-          )}
-        </Field>
         <Field label="Time zone" hint={browserTz !== f.timezone ? <button type="button" className="text-accent" onClick={() => setF({ ...f, timezone: browserTz })}>Use this device&apos;s zone ({browserTz})</button> : undefined}>
           {(id) => (
             <Select id={id} value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })}>
@@ -495,7 +482,6 @@ function DataSection() {
     ["Daily summary — every metric (CSV)", "/api/export?type=daily"],
     ["Workout sets (CSV)", "/api/export?type=sets"],
     ["Runs & rest days (CSV)", "/api/export?type=runs"],
-    ["Steps, sleep & health (CSV)", "/api/export?type=health"],
     ["Full backup (JSON)", "/api/export?type=backup"],
     ["Full backup with photos (JSON)", "/api/export?type=backup&images=1"],
   ];
@@ -671,9 +657,6 @@ function StatusSection({ data }: { data: SettingsResponse }) {
             <StatusRow ok label="Access">
               Hosted by Claude. Only you can open it unless you share it from Claude.
             </StatusRow>
-            <StatusRow ok label="Phone health data">
-              Import exported files, or enter values by hand. <Link href="/health/connect" className="text-accent">Import a file</Link>
-            </StatusRow>
             <StatusRow ok label="Storage">
               Saved in this artifact&apos;s private storage in your Claude account · photos as artifact files
             </StatusRow>
@@ -682,9 +665,6 @@ function StatusSection({ data }: { data: SettingsResponse }) {
           <>
             <StatusRow ok={st.authMode === "password" ? true : "warn"} label="Sign-in">
               {st.authMode === "password" ? "Password protected." : "Open (local development mode). Set APP_PASSWORD and SESSION_SECRET before deploying."}
-            </StatusRow>
-            <StatusRow ok label="Phone health data">
-              Steps and sleep arrive from your phone through a token-protected sync endpoint. <Link href="/health/connect" className="text-accent">Manage connections</Link>
             </StatusRow>
             <StatusRow ok label="Storage">
               {st.database === "postgres" ? "PostgreSQL" : "Embedded PostgreSQL (PGlite) on this machine"} · photos in {st.imageStorage === "s3" ? "S3-compatible storage" : "the database"}

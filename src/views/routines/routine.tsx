@@ -101,18 +101,20 @@ export function RoutineView({ slot, initialDate }: { slot: "morning" | "night"; 
       <PageHeader
         icon={<SlotIcon slot={slot} />}
         title={meta.label}
-        sub={editing ? "Editing — add, remove, reorder and change activities." : "Tick things off as you go. No timers, just a checklist."}
+        sub={editing ? "Editing — add, remove, reorder and rename habits." : slot === "morning" ? "In the order you do them through the day. Tick each one off as you go." : "Tick things off as you go. No timers, just a checklist."}
         actions={
           <>
-            <Link href={`/routines/${other}${dateQs}`} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-fg-2 hover:bg-surface-2 hover:text-fg">
-              <ArrowLeftRight className="size-4" aria-hidden /> {SLOT_META[other].short}
-            </Link>
+            {slot === "night" && (
+              <Link href={`/routines/${other}${dateQs}`} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-fg-2 hover:bg-surface-2 hover:text-fg">
+                <ArrowLeftRight className="size-4" aria-hidden /> {SLOT_META[other].short}
+              </Link>
+            )}
             <Link href={active ? `/journal?date=${active}&new=${slot}` : "/journal"} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-fg-2 hover:bg-surface-2 hover:text-fg">
               <NotebookPen className="size-4" aria-hidden /> Journal
             </Link>
             <Button variant={editing ? "primary" : "secondary"} onClick={() => setEditing(!editing)} aria-pressed={editing}>
               {editing ? <Check className="size-4" aria-hidden /> : <Pencil className="size-4" aria-hidden />}
-              {editing ? "Done editing" : "Edit routine"}
+              {editing ? "Done editing" : slot === "morning" ? "Edit habits" : "Edit routine"}
             </Button>
           </>
         }
@@ -173,11 +175,11 @@ export function RoutineView({ slot, initialDate }: { slot: "morning" | "night"; 
               title={`Your ${meta.label.toLowerCase()} is empty`}
               action={
                 <Button onClick={() => setEditing(true)}>
-                  <Pencil className="size-4" aria-hidden /> Edit routine
+                  <Pencil className="size-4" aria-hidden /> Edit habits
                 </Button>
               }
             >
-              Add stretching, reading, journaling or anything else you want to do every {slot === "morning" ? "morning" : "night"}.
+              Add the things you want to do every day, in the order you do them.
             </EmptyState>
           ) : (
             <ul className={cx("flex flex-col gap-3", stale && "pointer-events-none opacity-60 transition-opacity")} aria-busy={stale} aria-label={`${meta.label} checklist`}>

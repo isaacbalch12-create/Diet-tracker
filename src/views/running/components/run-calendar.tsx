@@ -58,8 +58,9 @@ export function RunCalendar({ days, weekStartsOn, unit, showShort }: { days: Run
   const cell = days.length <= 35 ? 30 : days.length <= 100 ? 15 : 12;
   const gap = cell >= 30 ? 4 : 3;
   const rowLabels = Array.from({ length: 7 }, (_, k) => WEEKDAY[(weekStartsOn + k) % 7]);
-  const statuses: RunStatus[] = ["done", ...(showShort ? (["short"] as RunStatus[]) : []), "rest", "recovery", "missed", "pending"];
-  const counts = days.reduce<Record<RunStatus, number>>((acc, d) => ({ ...acc, [d.status]: acc[d.status] + 1 }), { done: 0, short: 0, rest: 0, recovery: 0, missed: 0, pending: 0 });
+  const counts = days.reduce<Record<RunStatus, number>>((acc, d) => ({ ...acc, [d.status]: acc[d.status] + 1 }), { done: 0, short: 0, rest: 0, recovery: 0, missed: 0, pending: 0, off: 0 });
+  // Rest and recovery days only appear in the legend when there are some.
+  const statuses: RunStatus[] = (["done", ...(showShort ? ["short"] : []), "missed", "pending", "off", "rest", "recovery"] as RunStatus[]).filter((s) => !["rest", "recovery"].includes(s) || counts[s] > 0);
 
   if (!weeks.length) return <p className="text-sm text-muted">No days to show.</p>;
 

@@ -12,28 +12,31 @@ import type { RunningJ, SettingsJ } from "@/lib/client/types";
 import { fmtDistance } from "@/lib/client/units";
 import { formatLocalDate, type RangePreset } from "@/lib/time";
 import { RunCalendar } from "./components/run-calendar";
-import { ConsistencyStats, RecordsCard, RunGoalsCard, RunInsights, RunTypeBreakdown, StreakCard } from "./components/run-cards";
+import { RecordsCard, RunGoalsCard, RunInsights, RunTypeBreakdown } from "./components/run-cards";
+import { PlanEditor, WeeklyStats, WeeklyStreakCard, WeekStrip } from "./components/run-plan";
+import { StravaSync } from "./components/strava-sync";
 import { DistanceBarsChart, RunProgressionChart } from "./components/run-charts";
 import { DayOffForm, RunForm } from "./components/run-form";
 import { RunEntryRow, RunHistory, useDeleteRunEntry } from "./components/run-history";
 import { RUN_COLOR, STATUS_META, type RunEntryJ, type RunStatus } from "./components/run-meta";
 
-function headline(status: RunStatus, day: RunningJ["days"][number] | undefined, unit: SettingsJ["distanceUnit"], minM: number | null): { title: string; body: string } {
+function headline(status: RunStatus, day: RunningJ["days"][number] | undefined, unit: SettingsJ["distanceUnit"], plan: RunningJ["plan"] | undefined): { title: string; body: string } {
   const dist = day && day.hasDistance ? fmtDistance(day.distanceM, unit, 2) : null;
+  const done = plan?.thisWeek.runDays ?? 0;
+  const target = plan?.plan.perWeek ?? 3;
+  const weekLine = done >= target ? `This week's ${target} runs are done${done > target ? ` (${done} so far)` : ""}.` : `${done} of ${target} runs done this week.`;
+  const next = plan?.nextPlanned ? `Next planned run: ${formatLocalDate(plan.nextPlanned, { weekday: "long" })}.` : "";
   switch (status) {
     case "done":
-      return { title: dist ? `Ran ${dist} today` : "Run done today", body: "Today counts toward your streak. Nice work." };
     case "short":
-      return {
-        title: `${dist ?? "Run"} logged — below your ${fmtDistance(minM, unit, 2)} minimum`,
-        body: "It doesn't extend the streak, but short runs still build the habit. Never push through pain to hit a number.",
-      };
+      return { title: dist ? `Ran ${dist} today` : "Run done today", body: `${weekLine} Nice work.` };
     case "rest":
-      return { title: "Rest day", body: "A planned day off. Your streak and consistency are safe." };
+      return { title: "Rest day", body: `A planned day off. ${weekLine}` };
     case "recovery":
-      return { title: "Recovery day", body: "Recovering is part of training. Your streak and consistency are safe." };
+      return { title: "Recovery day", body: `Recovering is part of training. ${weekLine}` };
     default:
-      return { title: "No run logged yet today", body: "Log it when you're done — distance is optional. Sore, ill or worn out? A rest or recovery day keeps your streak." };
+      if (plan?.today.planned) return { title: "Run day today", body: `${weekLine} Log it when you're done — distance is optional.` };
+      return { title: "No run planned today", body: done >= target ? `${weekLine} An extra run still counts.` : `${weekLine} ${next}`.trim() };
   }
 }
 
@@ -63,7 +66,9 @@ function TodayCard({
   onCloseForm,
   focusKey,
   onEdit,
+  extraActions,
 }: {
+  extraActions?: React.ReactNode;
   settings: SettingsJ;
   today: string;
   data: RunningJ | undefined;
@@ -76,14 +81,15 @@ function TodayCard({
   const toast = useToast();
   const invalidate = useInvalidateData();
   const remove = useDeleteRunEntry();
-  const [busy, setBusy] = useState<null | "rest" | "recovery" | "clear">(null);
+  const [busy, setBusy] = useState<null | "clear">(null);
   const unit = settings.distanceUnit;
   const day = data?.days.find((d) => d.date === today);
   const status: RunStatus = day?.status ?? "pending";
   const minM = data?.goal?.minDistanceM ?? null;
+  const [planOpen, setPlanOpen] = useState(false);
   const todays = data?.entries.filter((e) => e.localDate === today) ?? [];
   const lastDistanceM = data?.entries.find((e) => e.kind === "run" && e.distanceM != null)?.distanceM ?? null;
-  const h = headline(status, day, unit, minM);
+  const h = headline(status, day, unit, data?.plan);
   const hasRun = status === "done" || status === "short";
   const isOff = status === "rest" || status === "recovery";
 
@@ -93,19 +99,6 @@ function TodayCard({
       await api.del(`/api/runs/day-off?date=${today}`);
       await invalidate();
       if (!silent) toast.success("Day off cleared");
-    } catch (err) {
-      toast.error(err);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const markOff = async (kind: "rest" | "recovery") => {
-    setBusy(kind);
-    try {
-      await api.post("/api/runs/day-off", { localDate: today, kind, notes: null });
-      await invalidate();
-      toast.success(kind === "rest" ? "Today is a rest day — streak safe" : "Today is a recovery day — streak safe", { label: "Undo", onClick: () => void clearOff(true) });
     } catch (err) {
       toast.error(err);
     } finally {
@@ -133,6 +126,12 @@ function TodayCard({
         </div>
       </div>
 
+      {data && (
+        <div className="mt-4">
+          <WeekStrip plan={data.plan} />
+        </div>
+      )}
+
       {todays.length > 0 && (
         <ul className="mt-3 flex flex-col divide-y divide-line border-t border-line">
           {todays.map((e) => (
@@ -143,18 +142,10 @@ function TodayCard({
 
       {!formOpen && data && (
         <div className="mt-4 flex flex-wrap gap-2">
-          {status === "pending" && (
-            <>
-              <Button size="lg" onClick={onOpenForm}>
-                <Plus className="size-4" /> Log today&apos;s run
-              </Button>
-              <Button size="lg" variant="secondary" loading={busy === "rest"} onClick={() => markOff("rest")}>
-                <BedDouble className="size-4" /> Rest day
-              </Button>
-              <Button size="lg" variant="secondary" loading={busy === "recovery"} onClick={() => markOff("recovery")}>
-                <HeartPulse className="size-4" /> Recovery day
-              </Button>
-            </>
+          {(status === "pending" || status === "off") && (
+            <Button size="lg" onClick={onOpenForm}>
+              <Plus className="size-4" /> Log a run
+            </Button>
           )}
           {hasRun && (
             <Button size="lg" variant="secondary" onClick={onOpenForm}>
@@ -171,6 +162,10 @@ function TodayCard({
               </Button>
             </>
           )}
+          <Button size="lg" variant="ghost" onClick={() => setPlanOpen(true)}>
+            Edit plan
+          </Button>
+          {extraActions}
         </div>
       )}
 
@@ -179,6 +174,9 @@ function TodayCard({
           <RunForm settings={settings} today={today} days={data?.days} defaultDate={today} lastDistanceM={lastDistanceM} focusKey={focusKey} onDone={onCloseForm} onCancel={onCloseForm} />
         </div>
       )}
+      <Modal open={planOpen} onClose={() => setPlanOpen(false)} title="Running plan">
+        {planOpen && <PlanEditor settings={settings} onDone={() => setPlanOpen(false)} />}
+      </Modal>
     </Card>
   );
 }
@@ -221,9 +219,8 @@ export function RunningView({ log }: { log: string | null }) {
   const unit = settings.distanceUnit;
   const d = q.data;
   const runInsights = (insightsQ.data?.insights ?? []).filter((i) => i.domain === "running");
-  const recoveryInsight = runInsights.find((i) => i.id === "recovery") ?? null;
-  const cautionShown = (d?.streaks.daysWithoutRest ?? 0) >= 10;
-  const otherInsights = cautionShown ? runInsights.filter((i) => i.id !== "recovery") : runInsights;
+  const otherInsights = runInsights.filter((i) => i.id !== "recovery");
+  const stravaSlot = <StravaSync settings={settings} />;
   const neverLogged = !!d && d.entries.length === 0 && d.totals.runs === 0 && d.streaks.longest === 0 && !d.records.longestRun;
   const rangeLabel = rangeTitle(range);
   const openForm = () => {
@@ -236,7 +233,7 @@ export function RunningView({ log }: { log: string | null }) {
       <PageHeader
         title="Running"
         icon={<Footprints className="size-5" style={{ color: RUN_COLOR }} aria-hidden />}
-        sub="Run every day — tracked by consistency and distance. No timers, no pace."
+        sub={d ? `${d.plan.plan.perWeek} runs a week${d.plan.daysLabel ? ` · planned ${d.plan.daysLabel}` : ""} — distance only, no timers or pace.` : "Runs per week and distance — no timers or pace."}
         actions={
           !formOpen ? (
             <Button onClick={openForm}>
@@ -249,8 +246,8 @@ export function RunningView({ log }: { log: string | null }) {
       {q.error && <ErrorBanner error={q.error} onRetry={() => q.refetch()} />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <TodayCard settings={settings} today={today} data={d} formOpen={formOpen} onOpenForm={openForm} onCloseForm={() => setFormOpen(false)} focusKey={focusKey} onEdit={setEditing} />
-        {d ? <StreakCard streaks={d.streaks} recoveryInsight={recoveryInsight} /> : <Skeleton className="h-40" />}
+        <TodayCard settings={settings} today={today} data={d} formOpen={formOpen} onOpenForm={openForm} onCloseForm={() => setFormOpen(false)} focusKey={focusKey} onEdit={setEditing} extraActions={stravaSlot} />
+        {d ? <WeeklyStreakCard plan={d.plan} /> : <Skeleton className="h-40" />}
       </div>
 
       <div className={cx("grid grid-cols-1 gap-4", otherInsights.length > 0 && "lg:grid-cols-2")}>
@@ -263,7 +260,7 @@ export function RunningView({ log }: { log: string | null }) {
       ) : neverLogged ? (
         <EmptyState
           icon={<Footprints className="size-8" />}
-          title="Your first run starts the streak"
+          title="Your first run starts the week"
           action={
             !formOpen ? (
               <Button onClick={openForm}>
@@ -272,7 +269,7 @@ export function RunningView({ log }: { log: string | null }) {
             ) : undefined
           }
         >
-          Log each day&apos;s run — distance is optional. Streaks, consistency, distance charts and records appear here as you go. Planned rest and recovery days never count against you.
+          Log your runs (distance is optional) or sync them from Strava. Your weekly target, streak, distance charts and records appear here as you go.
         </EmptyState>
       ) : (
         <>
@@ -281,10 +278,10 @@ export function RunningView({ log }: { log: string | null }) {
             <RangeTabs value={range} onChange={setRange} />
           </div>
           <div className={`flex flex-col gap-4 ${q.isFetching ? "opacity-80 transition-opacity" : ""}`}>
-            <ConsistencyStats data={d} unit={unit} rangeLabel={rangeLabel} />
+            <WeeklyStats data={d} unit={unit} rangeLabel={rangeLabel} />
             <Card>
-              <h3 className="mb-0.5 text-sm font-semibold text-fg">Daily completion</h3>
-              <p className="mb-3 text-xs text-muted">Each square is a day. Hover or long-press for details.</p>
+              <h3 className="mb-0.5 text-sm font-semibold text-fg">Run calendar</h3>
+              <p className="mb-3 text-xs text-muted">Each square is a day. A planned day only shows as missed when that week fell short of the target.</p>
               <RunCalendar days={d.days} weekStartsOn={settings.weekStartsOn} unit={unit} showShort={!!d.goal?.minDistanceM || d.consistency.short > 0} />
             </Card>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

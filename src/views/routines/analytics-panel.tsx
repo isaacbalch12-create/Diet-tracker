@@ -10,7 +10,7 @@ import { ActivityRates, SlotsDailyChart, SlotsWeeklyChart, StreakStat } from "./
 
 type Range = "7d" | "30d" | "90d" | "6m" | "1y" | "all";
 
-/** Morning and nightly routine analytics, embedded in the main Analytics page. */
+/** Daily habits analytics (and the old nightly routine, while it has history), embedded in the main Analytics page. */
 export function RoutineAnalytics({ range }: { range: Range }) {
   const q = useRoutineStats(`range=${range}`);
   const s = q.data;
@@ -33,16 +33,14 @@ export function RoutineAnalytics({ range }: { range: Range }) {
       <EmptyState icon={<Sun className="size-8" />} title="No routine history in this period">
         Tick off your{" "}
         <Link href="/routines/morning" className="text-accent">
-          morning
+          daily habits
         </Link>{" "}
-        or{" "}
-        <Link href="/routines/night" className="text-accent">
-          nightly
-        </Link>{" "}
-        routine to see completion, streaks and consistency here.
+        to see completion, streaks and consistency here.
       </EmptyState>
     );
 
+  // The old nightly routine only shows while this period still has history for it.
+  const showNight = s.night.trackedDays > 0;
   const slotStat = (slot: Slot) => {
     const st = s[slot];
     const Icon = slot === "morning" ? Sun : Moon;
@@ -65,11 +63,11 @@ export function RoutineAnalytics({ range }: { range: Range }) {
       <Card>
         <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
           {slotStat("morning")}
-          {slotStat("night")}
-          <StreakStat stats={s.morning} label="Morning streak" />
-          <StreakStat stats={s.night} label="Night streak" />
+          {showNight && slotStat("night")}
+          <StreakStat stats={s.morning} label="Habits streak" />
+          {showNight && <StreakStat stats={s.night} label="Night streak" />}
           <Stat label="Reading logged" value={fmtNum(s.reading.total)} sub={`${s.reading.days} day${s.reading.days === 1 ? "" : "s"} with reading (in each activity's unit)`} />
-          <Stat label="Days journaled" value={s.journaling.days} sub={`Morning ${s.journaling.morning} · Night ${s.journaling.night}`} />
+          <Stat label="Days journaled" value={s.journaling.days} sub="In this period" />
         </div>
         <p className="mt-4 border-t border-line pt-3 text-xs text-muted">
           {formatLocalDate(s.range.start, { month: "short", day: "numeric", year: "numeric" })} – {formatLocalDate(s.range.end, { month: "short", day: "numeric", year: "numeric" })}. Each day is judged against the activities that were in the routine that day; today counts once it&apos;s complete.
@@ -82,7 +80,7 @@ export function RoutineAnalytics({ range }: { range: Range }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {(["morning", "night"] as const).map((slot) => (
+        {(showNight ? (["morning", "night"] as const) : (["morning"] as const)).map((slot) => (
           <Card key={slot}>
             <CardTitle
               sub="Days done of the days each activity was in the routine."

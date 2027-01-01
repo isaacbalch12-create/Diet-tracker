@@ -5,6 +5,7 @@ import { weightEntries, type Settings, type WeightEntry } from "../db/schema";
 import { AppError, notFound } from "../errors";
 import { addDays, eachDate, type LocalDate, weightLocalDate } from "../time";
 import { toKg } from "../units";
+import { autoCompleteHabits } from "./routines";
 import type { weightInputSchema, weightUpdateSchema } from "../validation";
 import {
   buildDailyMap,
@@ -55,9 +56,12 @@ export async function createWeight(db: DbOrTx, input: z.infer<typeof weightInput
       throw new AppError(409, "weight_exists", `A ${input.period} weight is already logged for ${localDate}. Edit it or choose replace.`, { existing });
     }
     const [row] = await db.update(weightEntries).set(values).where(eq(weightEntries.id, existing.id)).returning();
+    if (input.period === "morning") await autoCompleteHabits(db, "morning_weigh_in", localDate);
     return row;
   }
   const [row] = await db.insert(weightEntries).values(values).returning();
+  // A morning weigh-in ticks the "Morning weigh-in" habit for that day.
+  if (input.period === "morning") await autoCompleteHabits(db, "morning_weigh_in", localDate);
   return row;
 }
 

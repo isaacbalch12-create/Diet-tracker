@@ -12,6 +12,7 @@ import { setBrowserDb, type Db } from "./shims/db";
 import { installFetch } from "./backend/server";
 import { loadFromStore, watchRemote } from "./backend/persist";
 import { installAi } from "./backend/ai";
+import { installConnectors } from "./backend/connectors";
 import { installArtifactUi } from "./artifact-ui";
 
 const root = createRoot(document.getElementById("root")!);
@@ -39,6 +40,7 @@ async function boot() {
   setBrowserDb(db);
   installFetch();
   installAi();
+  installConnectors();
   installArtifactUi();
   await loadFromStore(db);
   watchRemote(() => window.dispatchEvent(new Event("momentum:reloaded")));

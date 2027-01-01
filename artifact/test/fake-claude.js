@@ -66,6 +66,29 @@
     return Promise.resolve(h(input, opts, true)).then((t) => (typeof t === "string" ? JSON.parse(t) : t));
   };
   sample.limits = async () => ({ maxPromptBytes: 262144, images: { maxCount: 4, maxInputBytes: 20e6, mediaTypes: ["image/jpeg", "image/png", "image/webp", "image/gif"] }, tools: { maxCount: 20 }, webSearch: { maxSearches: 5 } });
-  const caps = { db, user, assets, downloads, sample };
+  // Connectors: window.__fakeMcp(server, tool, input) answers calls; window.__fakeMcpSchemas["Server/tool"]
+  // gives describeTool's schema; window.__fakeMcpFail = code makes every call fail with that code.
+  window.__mcpCalls = [];
+  const mcpCall = async (server, tool, input) => {
+    window.__mcpCalls.push({ server, tool, input });
+    if (window.__fakeMcpFail) throw { code: window.__fakeMcpFail, server, message: window.__fakeMcpFail };
+    if (!window.__fakeMcp) throw { code: "server_not_connected", server, message: "not connected" };
+    const payload = await window.__fakeMcp(server, tool, input);
+    return { content: [{ type: "text", text: JSON.stringify(payload) }], payload };
+  };
+  const mcp = {
+    callTool: mcpCall,
+    watchTool(server, tool, input, handler) {
+      let live = true;
+      mcpCall(server, tool, input).then((result) => live && handler({ type: "data", result }), (error) => live && handler({ type: "error", error }));
+      return () => { live = false; };
+    },
+    async describeTool(server, tool) {
+      const schema = (window.__fakeMcpSchemas || {})[`${server}/${tool}`];
+      if (!schema) throw { code: "not_granted", server, message: "not allowed yet" };
+      return { server, name: tool, inputSchema: schema };
+    },
+  };
+  const caps = { db, user, assets, downloads, sample, mcp };
   window.claude = { use: async (n) => caps[n] ?? null };
 })();

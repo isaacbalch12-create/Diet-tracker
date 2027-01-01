@@ -43,6 +43,7 @@ export const activityInputSchema = z.object({
     .object({
       mobilityRoutineId: z.uuid().nullable().optional(),
       prompts: z.array(promptSchema).max(20).optional(),
+      autoComplete: z.enum(["morning_weigh_in"]).nullable().optional(),
     })
     .default({}),
 });
@@ -58,6 +59,7 @@ export const activityPatchSchema = z.object({
     .object({
       mobilityRoutineId: z.uuid().nullable().optional(),
       prompts: z.array(promptSchema).max(20).optional(),
+      autoComplete: z.enum(["morning_weigh_in"]).nullable().optional(),
     })
     .optional(),
 });
@@ -225,6 +227,25 @@ export async function logActivity(db: DbOrTx, input: z.infer<typeof logInputSche
     .onConflictDoUpdate({ target: [routineLogs.localDate, routineLogs.activityId], set: { ...values, updatedAt: now } })
     .returning();
   return row;
+}
+
+/**
+ * Tick habits that complete themselves from another log (e.g. "Morning weigh-in"
+ * when a morning weight is saved). Only habits active that day; never unticks.
+ */
+export async function autoCompleteHabits(db: DbOrTx, trigger: "morning_weigh_in", localDate: LocalDate): Promise<void> {
+  const acts = await db
+    .select()
+    .from(routineActivities)
+    .where(and(lte(routineActivities.activeFrom, localDate), or(isNull(routineActivities.archivedOn), sql`${routineActivities.archivedOn} > ${localDate}`)));
+  const now = new Date();
+  for (const a of acts) {
+    if (a.config.autoComplete !== trigger) continue;
+    await db
+      .insert(routineLogs)
+      .values({ localDate, activityId: a.id, slot: a.slot, completed: true, value: null, details: {}, completedAt: now })
+      .onConflictDoUpdate({ target: [routineLogs.localDate, routineLogs.activityId], set: { completed: true, completedAt: sql`coalesce(${routineLogs.completedAt}, ${now})`, updatedAt: now } });
+  }
 }
 
 // ---------------------------------------------------------------------------

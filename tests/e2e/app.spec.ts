@@ -233,7 +233,7 @@ test("mobile layout: bottom navigation, quick add and no horizontal scrolling", 
   // Quick add opens every logging shortcut.
   await nav.getByRole("button", { name: "Quick add" }).click();
   const quick = page.getByRole("dialog");
-  for (const name of ["Meal", "Weigh-in", "Workout", "Run", "Morning", "Night", "Journal"]) await expect(quick.getByRole("link", { name, exact: true })).toBeVisible();
+  for (const name of ["Meal", "Weigh-in", "Workout", "Run", "Habits", "Journal"]) await expect(quick.getByRole("link", { name, exact: true })).toBeVisible();
   await quick.getByRole("button", { name: "Close" }).click();
   // "More" reaches every section.
   await nav.getByRole("button", { name: "More" }).click();

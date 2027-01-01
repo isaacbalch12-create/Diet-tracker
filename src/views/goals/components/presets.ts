@@ -31,15 +31,14 @@ function calorieRange(ctx: PresetCtx): [number, number] {
 }
 
 const weeklyRun = (p: UnitPrefs) => (p.distanceUnit === "mi" ? 15 : 25);
-const waterAmount = (p: UnitPrefs) => (p.waterUnit === "oz" ? "80 oz" : "2.5 L");
 
 export const PRESETS: Preset[] = [
   {
-    id: "run-daily",
+    id: "run-3x",
     category: "running",
-    label: () => "Run every day",
-    hint: "Rest and recovery days are excused",
-    apply: (b, { prefs }) => draftForMetric(b, "run_completed", prefs),
+    label: () => "Run 3 times a week",
+    hint: "Any 3 days, counted Monday–Sunday",
+    apply: (b, { prefs }) => ({ ...draftForMetric(b, "run_days", prefs), period: "weekly", target: "3" }),
   },
   {
     id: "run-weekly",
@@ -66,27 +65,6 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    id: "water",
-    category: "nutrition",
-    label: ({ prefs }) => `Water ${waterAmount(prefs)} daily`,
-    hint: "Logged water",
-    apply: (b, { prefs }) => ({ ...draftForMetric(b, "water", prefs), period: "daily", target: prefs.waterUnit === "oz" ? "80" : "2500" }),
-  },
-  {
-    id: "steps",
-    category: "health",
-    label: () => "8,000 steps daily",
-    hint: "Synced from your phone",
-    apply: (b, { prefs }) => ({ ...draftForMetric(b, "steps", prefs), period: "daily", target: "8000" }),
-  },
-  {
-    id: "sleep",
-    category: "health",
-    label: () => "Sleep 7.5 h nightly",
-    hint: "From your phone or watch",
-    apply: (b, { prefs }) => ({ ...draftForMetric(b, "sleep_duration", prefs), period: "daily", target: "7.5" }),
-  },
-  {
     id: "workouts",
     category: "exercise",
     label: () => "3 workouts per week",
@@ -104,23 +82,16 @@ export const PRESETS: Preset[] = [
   {
     id: "morning",
     category: "routine",
-    label: () => "Morning routine daily",
-    hint: "Every required activity",
+    label: () => "Daily habits every day",
+    hint: "Every required habit checked off",
     apply: (b, { prefs }) => ({ ...draftForMetric(b, "routine_completion", prefs), slot: "morning", target: "100" }),
-  },
-  {
-    id: "night",
-    category: "routine",
-    label: () => "Nightly routine daily",
-    hint: "Every required activity",
-    apply: (b, { prefs }) => ({ ...draftForMetric(b, "routine_completion", prefs), slot: "night", target: "100" }),
   },
   {
     id: "read",
     category: "routine",
-    label: () => "Read 20 pages daily",
-    hint: "From routine reading",
-    apply: (b, { prefs }) => ({ ...draftForMetric(b, "reading", prefs), period: "daily", target: "20" }),
+    label: () => "Read 10 pages daily",
+    hint: "From the reading habit",
+    apply: (b, { prefs }) => ({ ...draftForMetric(b, "reading", prefs), period: "daily", target: "10" }),
   },
   {
     id: "journal",
@@ -132,8 +103,8 @@ export const PRESETS: Preset[] = [
   {
     id: "mobility",
     category: "routine",
-    label: () => "Mobility 6× per week",
-    hint: "Stretching & mobility days",
+    label: () => "Stretch 6× per week",
+    hint: "Days with a stretch habit done",
     apply: (b, { prefs }) => ({ ...draftForMetric(b, "mobility_days", prefs), period: "weekly", target: "6" }),
   },
   {

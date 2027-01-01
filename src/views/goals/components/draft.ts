@@ -358,7 +358,7 @@ function cmpText(d: Draft, unit: CanonicalUnit, prefs: UnitPrefs, symbols = true
 }
 
 function slotName(s: Slot): string {
-  return s === "morning" ? "Morning routine" : s === "night" ? "Nightly routine" : "Morning + nightly routines";
+  return s === "morning" ? "Daily habits" : s === "night" ? "Old nightly routine" : "Daily habits + old nightly routine";
 }
 
 /** A readable default title for the current choices. */

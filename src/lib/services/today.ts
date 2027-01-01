@@ -2,11 +2,12 @@
  * The unified dashboard payload for one day: nutrition, weight, water, training,
  * running, phone health data, routines, goals and a chronological activity log.
  */
+import { normalizePlan, planRequirement, planSummary } from "../running/plan";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db";
 import { journalEntries, routineActivities, routineLogs, runEntries, waterLogs, workoutSets, workouts, type Settings } from "../db/schema";
 import { classifyDays, runStreaks } from "../running/stats";
-import { addDays, type LocalDate } from "../time";
+import { addDays, dayOfWeek, type LocalDate } from "../time";
 import { ensureDefaults } from "./defaults";
 import { goalsWithProgress } from "./goals";
 import { listHealth, pickDaily } from "./health";
@@ -57,8 +58,11 @@ export async function todayOverview(db: Db, s: Settings, today: LocalDate, date:
   const runLikes = runsAll.map(toRunLike);
   const first = runLikes[0]?.localDate ?? null;
   const trackingStart = [first, runGoal?.startDate].filter((x): x is string => !!x).sort()[0] ?? date;
-  const runDays = trackingStart <= date ? classifyDays(runLikes, trackingStart, date, today, runGoal?.minDistanceM ?? null) : [];
-  const dayStatus = runDays.at(-1)?.date === date ? runDays.at(-1)! : classifyDays(runLikes, date, date, today, runGoal?.minDistanceM ?? null)[0];
+  const plan = normalizePlan(s.runPlan);
+  const requiredOn = planRequirement(runLikes, plan, s.weekStartsOn, today);
+  const plannedOn = (d: LocalDate) => plan.days.includes(dayOfWeek(d));
+  const runDays = trackingStart <= date ? classifyDays(runLikes, trackingStart, date, today, runGoal?.minDistanceM ?? null, requiredOn, plannedOn) : [];
+  const dayStatus = runDays.at(-1)?.date === date ? runDays.at(-1)! : classifyDays(runLikes, date, date, today, runGoal?.minDistanceM ?? null, requiredOn, plannedOn)[0];
   const dayRuns = runsAll.filter((r) => r.localDate === date);
 
   // Health (one value per metric, most recent source).
@@ -77,7 +81,6 @@ export async function todayOverview(db: Db, s: Settings, today: LocalDate, date:
     const w = nutrition.weights[p];
     if (w) timeline.push({ at: w.measuredAt.toISOString(), kind: "weight", title: `${p === "morning" ? "Morning" : "Night"} weigh-in`, detail: null, href: "/weight" });
   }
-  for (const w of water) timeline.push({ at: w.loggedAt.toISOString(), kind: "water", title: "Water", detail: `${w.inputValue} ${w.inputUnit}`, href: null });
   for (const w of training) timeline.push({ at: w.createdAt.toISOString(), kind: "workout", title: w.name, detail: `${w.setCount} sets · ${w.status === "in_progress" ? "in progress" : "completed"}`, href: `/training/workouts/${w.id}` });
   for (const r of dayRuns) timeline.push({ at: r.loggedAt.toISOString(), kind: r.kind === "run" ? "run" : "rest", title: r.kind === "run" ? `Run${r.runType ? ` · ${r.runType}` : ""}` : r.kind === "rest" ? "Rest day" : "Recovery day", detail: r.notes, href: "/running" });
   const logRows = await db
@@ -85,8 +88,8 @@ export async function todayOverview(db: Db, s: Settings, today: LocalDate, date:
     .from(routineLogs)
     .innerJoin(routineActivities, eq(routineActivities.id, routineLogs.activityId))
     .where(and(eq(routineLogs.localDate, date), eq(routineLogs.completed, true)));
-  for (const l of logRows) if (l.completedAt) timeline.push({ at: l.completedAt.toISOString(), kind: "routine", title: l.title, detail: l.slot === "morning" ? "Morning routine" : "Nightly routine", href: `/routines/${l.slot}` });
-  for (const j of journals) if (j.body.trim() || j.answers.length) timeline.push({ at: j.updatedAt.toISOString(), kind: "journal", title: j.slot === "morning" ? "Morning journal" : "Nightly reflection", detail: null, href: `/journal?date=${date}` });
+  for (const l of logRows) if (l.completedAt) timeline.push({ at: l.completedAt.toISOString(), kind: "routine", title: l.title, detail: l.slot === "morning" ? "Daily habits" : "Nightly routine", href: `/routines/${l.slot}` });
+  for (const j of journals) if (j.body.trim() || j.answers.length) timeline.push({ at: j.updatedAt.toISOString(), kind: "journal", title: j.slot === "morning" ? "Journal" : "Nightly reflection", detail: null, href: `/journal?date=${date}` });
   timeline.sort((a, b) => a.at.localeCompare(b.at));
 
   const waterGoal = goals.find((g) => g.metric === "water" && g.status === "active" && g.period === "daily");
@@ -102,6 +105,7 @@ export async function todayOverview(db: Db, s: Settings, today: LocalDate, date:
       minDistanceM: runGoal?.minDistanceM ?? null,
       hasGoal: !!runGoal,
       streak: runStreaks(runDays),
+      plan: planSummary(runLikes, plan, s.weekStartsOn, date, trackingStart),
     },
     health: {
       steps: h("steps"),
